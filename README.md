@@ -143,7 +143,9 @@ riprova all'avvio successivo.
 
 Modelli usati, tutti in locale: SigLIP2 ViT-B/16 multilingue per la ricerca (lo stesso che Immich propone
 per le lingue diverse dall'inglese), SCRFD + ArcFace (buffalo_l, licenza per uso non commerciale) per i volti,
-il riconoscimento del testo di macOS (Vision) per l'OCR. In `lollos/ml.py` la riga `CLIP_MODEL` sceglie il
+il riconoscimento del testo di macOS (Vision) per l'OCR. I volti girano su CoreML (GPU e Neural Engine del Mac: 2-6 volte
+più veloci, risultati identici); il modello di ricerca passa a CoreML solo oltre 3000 foto da analizzare, perché
+prepararlo richiede circa 3 minuti (misure in `lollos/ml.py`). Se CoreML non è disponibile si usa la CPU. In `lollos/ml.py` la riga `CLIP_MODEL` sceglie il
 modello di ricerca: la versione grande (ViT-L/16, 3,6 GB) è un po' più precisa ma su un Mac con 8 GB richiede
 ore per rianalizzare la libreria e 2,3 GB di memoria a ogni ricerca. Dati dei luoghi: GeoNames (CC BY 4.0). Mappa: © OpenStreetMap.
 

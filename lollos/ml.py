@@ -137,12 +137,29 @@ def download_all(log=print) -> None:
                 shutil.rmtree(old, ignore_errors=True)
 
 
-def _session(rel: str):
+# CoreML (GPU e Neural Engine del Mac) contro la sola CPU, misurato su un M2 con 8 GB e 100 foto della libreria,
+# risultati identici (somiglianza dei vettori 1 - 1e-7, stesse foto più simili, stessi volti):
+#   volti, rilevamento      97 -> 49 ms a foto, si prepara in 0,5 s
+#   volti, riconoscimento   55 ->  9 ms a volto, si prepara in 1,2 s
+#   ricerca, immagini      117 -> 29 ms a foto, ma si prepara in circa 3 minuti (37 s anche con la versione
+#                          compilata salvata, che occupa 1,7 GB): conviene solo per molte foto insieme.
+# CoreML compila il modello in una cartella temporanea che toglie da solo: sul Mac non resta nulla.
+VISUAL_COREML_MIN = 3000   # foto da analizzare oltre le quali il modello di ricerca passa a CoreML
+
+
+def _session(rel: str, coreml: bool = False):
     import onnxruntime as ort
     opts = ort.SessionOptions()
     opts.intra_op_num_threads = 4
     opts.log_severity_level = 3
-    return ort.InferenceSession(str(config.MODEL_DIR / rel), sess_options=opts, providers=["CPUExecutionProvider"])
+    path = str(config.MODEL_DIR / rel)
+    if coreml and "CoreMLExecutionProvider" in ort.get_available_providers():
+        try:
+            return ort.InferenceSession(path, sess_options=opts, providers=[
+                ("CoreMLExecutionProvider", {"ModelFormat": "MLProgram", "MLComputeUnits": "ALL"}), "CPUExecutionProvider"])
+        except Exception as e:  # noqa: BLE001  (CoreML non riesce: si lavora sulla CPU, solo più lentamente)
+            print(f"CoreML non disponibile per {rel}: {e}")
+    return ort.InferenceSession(path, sess_options=opts, providers=["CPUExecutionProvider"])
 
 
 # --------------------------------------------------------------------------- ricerca smart
@@ -157,15 +174,24 @@ class Clip:
         self._tok = None
         self._lock = threading.Lock()
         self._text_used = 0.0
+        self._visual_coreml = False
         cfg = json.loads((config.MODEL_DIR / CLIP_DIR / "config.json").read_text())
         self.size = cfg["vision_cfg"]["image_size"]
         self.ctx = cfg["text_cfg"]["context_length"]
         self.dim = cfg["embed_dim"]
 
+    def prepare_visual(self, photos: int) -> None:
+        """Prima di un lavoro: con tante foto da analizzare il modello delle immagini va su CoreML (vedi sopra)."""
+        want = photos >= VISUAL_COREML_MIN
+        with self._lock:
+            if want != self._visual_coreml:
+                self._visual = None
+            self._visual_coreml = want
+
     def embed_image(self, im: Image.Image) -> np.ndarray:
         with self._lock:
             if self._visual is None:
-                self._visual = _session(f"{CLIP_DIR}/visual/model.onnx")
+                self._visual = _session(f"{CLIP_DIR}/visual/model.onnx", coreml=self._visual_coreml)
         x = np.asarray(im.resize((self.size, self.size), Image.BICUBIC), dtype=np.float32) / 255.0
         x = ((x - 0.5) / 0.5).transpose(2, 0, 1)[None]
         v = self._visual.run(None, {"image": x})[0][0]
@@ -259,8 +285,8 @@ class Faces:
 
     def _load(self) -> None:
         if self._det is None:
-            self._det = _session("faces/detection/model.onnx")
-            self._rec = _session("faces/recognition/model.onnx")
+            self._det = _session("faces/detection/model.onnx", coreml=True)
+            self._rec = _session("faces/recognition/model.onnx", coreml=True)
             self._det_in = self._det.get_inputs()[0].name
             self._rec_in = self._rec.get_inputs()[0].name
 

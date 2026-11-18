@@ -186,6 +186,7 @@ def embed_from_thumbs(j: Job) -> dict:
         return {"embedded": 0}
     j.phase("vectors", "Rianalizzo le foto con il modello di ricerca più preciso…", len(rows))
     clip, done = ml.clip(), 0
+    clip.prepare_visual(len(rows))
     try:
         for n, aid in enumerate(rows, 1):
             if j.stopped():
@@ -234,6 +235,8 @@ def process_media(j: Job) -> dict:
     if not rows:
         return {"processed": 0}
     clip, faces = (ml.clip(), ml.faces()) if use_ml else (None, None)
+    if clip:
+        clip.prepare_visual(sum(1 for r in rows if r["stack_primary"] and r["clip_done"] == 0))
     min_size, stats = cfg["face_min_size"], {"processed": 0, "faces": 0, "errors": 0}
 
     def load(row):
