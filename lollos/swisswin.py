@@ -2,6 +2,7 @@
 
 Si avvia come processo separato (le finestre native vogliono il thread principale):
     python -m lollos.swisswin --zip <percorso> --name <nome> --count <n>
+    python -m lollos.swisswin --prova [--immagini <cartella>]    (controllo automatico, vedi swissprova.py)
 
 Cosa fa, e cosa no:
 - carica https://www.swisstransfer.com così com'è: controlli anti-bot, codice via email e condizioni d'uso
@@ -17,7 +18,6 @@ from __future__ import annotations
 import argparse
 import base64
 import json
-import os
 import sys
 import threading
 from pathlib import Path
@@ -35,14 +35,22 @@ def emit(**msg) -> None:
     print(json.dumps(msg, ensure_ascii=False), flush=True)
 
 
-def _inject(window, css: str, js: str, on_found) -> None:
+def webkit_view(window):
+    """La WKWebView della finestra (per gli script nativi e le istantanee)."""
+    from webview.platforms import cocoa
+    return cocoa.BrowserView.instances[window.uid].webview
+
+
+def _inject(window, on_found) -> None:
     """Stile e script entrano con i meccanismi di WebKit (WKUserScript, evaluateJavaScript), come in
-    un'estensione del browser: non passano dalla pagina, quindi non toccano le sue regole di sicurezza."""
+    un'estensione del browser: non passano dalla pagina, quindi non toccano le sue regole di sicurezza.
+    on_found riceve {"link", "expires"} quando lo script trova il link nella pagina."""
     import WebKit
     from PyObjCTools import AppHelper
-    from webview.platforms import cocoa
 
-    view = cocoa.BrowserView.instances[window.uid].webview
+    css = (ASSETS / "theme.css").read_text(encoding="utf-8")
+    js = (ASSETS / "bridge.js").read_text(encoding="utf-8")
+    view = webkit_view(window)
     logo = config.WEB_DIR / "img" / "logo-512.png"  # il logo di Lollos, al posto dell'illustrazione del sito
     logo_uri = "data:image/png;base64," + base64.b64encode(logo.read_bytes()).decode() if logo.exists() else ""
     source = f"(() => {{ const s = document.createElement('style'); s.id = 'lollos-theme'; s.textContent = {json.dumps(css)};"\
@@ -54,11 +62,6 @@ def _inject(window, css: str, js: str, on_found) -> None:
         view.configuration().userContentController().addUserScript_(script)  # per i caricamenti futuri
         view.evaluateJavaScript_completionHandler_(source, None)              # per la pagina già aperta
     AppHelper.callAfter(install)
-    if os.environ.get("LOLLOS_SWISS_SNAPSHOT"):
-        _snapshots(view, Path(os.environ["LOLLOS_SWISS_SNAPSHOT"]))
-    if os.environ.get("LOLLOS_SWISS_FAKE_LINK"):  # solo per le prove: simula il link comparso nella pagina
-        fake = json.dumps({"link": os.environ["LOLLOS_SWISS_FAKE_LINK"], "expires": "17/12/2026"})
-        threading.Timer(6, lambda: AppHelper.callAfter(view.evaluateJavaScript_completionHandler_, f"window.__lollosFound = {fake}", None)).start()
 
     # lo script segna il link in window.__lollosFound: lo leggo spesso (lettura minuscola, non pesa sulla pagina)
     def poll():
@@ -97,76 +100,79 @@ def _fade_out(window, seconds: float = 0.25) -> None:
 
     def run():
         import AppKit
-        nswin = window.native
+        import Quartz
         AppKit.NSAnimationContext.beginGrouping()
         ctx = AppKit.NSAnimationContext.currentContext()
         ctx.setDuration_(seconds)
         ctx.setTimingFunction_(Quartz.CAMediaTimingFunction.functionWithName_(Quartz.kCAMediaTimingFunctionEaseIn))
-        nswin.animator().setAlphaValue_(0.0)
+        window.native.animator().setAlphaValue_(0.0)
         AppKit.NSAnimationContext.endGrouping()
-    import Quartz
     AppHelper.callAfter(run)
     threading.Timer(seconds + 0.05, window.destroy).start()
 
 
-def _snapshots(view, out: Path) -> None:
-    """Solo per lo sviluppo: salva ogni 2 secondi un'immagine del contenuto della finestra."""
-    import AppKit
-    from PyObjCTools import AppHelper
-
-    def save(image, error):
-        if image is not None:
-            rep = AppKit.NSBitmapImageRep.imageRepWithData_(image.TIFFRepresentation())
-            rep.representationUsingType_properties_(AppKit.NSBitmapImageFileTypePNG, None).writeToFile_atomically_(str(out), True)
-        threading.Timer(2, tick).start()
-
-    def tick():
-        AppHelper.callAfter(view.takeSnapshotWithConfiguration_completionHandler_, None, save)
-    tick()
-
-
-def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--zip", required=True)
-    ap.add_argument("--name", default="")
-    ap.add_argument("--count", type=int, default=0)
-    a = ap.parse_args()
-    zip_path = Path(a.zip)
-
-    css = (ASSETS / "theme.css").read_text(encoding="utf-8")
-    js = (ASSETS / "bridge.js").read_text(encoding="utf-8")
-    window = webview.create_window(
-        "Invia con SwissTransfer — swisstransfer.com", SITE,
-        width=760, height=840, min_size=(560, 640), background_color="#F4F5F8", text_select=True)
-    state = {"injected": False, "done": False}
-
-    def found(msg: dict) -> None:
-        if state["done"]:
-            return
-        state["done"] = True
-        emit(event="link", link=msg.get("link"), expires=msg.get("expires"))
-        (threading.Timer(float(os.environ["LOLLOS_SWISS_HOLD"]), lambda: _fade_out(window)).start() if os.environ.get("LOLLOS_SWISS_HOLD") else _fade_out(window))  # il resto lo mostra Lollos, con il logo; HOLD solo per le prove
+def open_site(title: str, on_found, on_ready=None):
+    """Crea la finestra sul sito e, al primo caricamento, inietta stile e script. Va seguita da start()."""
+    window = webview.create_window(title, SITE, width=760, height=840, min_size=(560, 640),
+                                   background_color="#F4F5F8", text_select=True)
+    state = {"injected": False}
 
     def on_loaded():
         if state["injected"]:
             return
         state["injected"] = True
         try:
-            _inject(window, css, js, found)
+            _inject(window, on_found)
         except Exception as e:  # noqa: BLE001
             emit(event="warning", message=str(e))
+            return
+        if on_ready:
+            on_ready()
 
     window.events.loaded += on_loaded
+    return window
+
+
+def start() -> None:
+    STORAGE.mkdir(parents=True, exist_ok=True)
+    webview.start(private_mode=False, storage_path=str(STORAGE))
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--zip")
+    ap.add_argument("--name", default="")
+    ap.add_argument("--count", type=int, default=0)
+    ap.add_argument("--prova", action="store_true", help="controlla che il ritocco del sito funzioni ancora")
+    ap.add_argument("--immagini", help="con --prova: cartella dove salvare un'immagine per ogni passo")
+    a = ap.parse_args()
+    if a.prova:
+        from . import swissprova
+        sys.exit(swissprova.run(Path(a.immagini) if a.immagini else None))
+    if not a.zip:
+        ap.error("serve --zip")
+    zip_path = Path(a.zip)
+    done = {"link": False}
+
+    def found(msg: dict) -> None:
+        if done["link"]:
+            return
+        done["link"] = True
+        emit(event="link", link=msg.get("link"), expires=msg.get("expires"))
+        _fade_out(window)  # il resto lo mostra Lollos, con il logo
+
+    window = open_site("Invia con SwissTransfer — swisstransfer.com", found)
     window.events.closed += lambda: emit(event="closed")
     _patch_file_picker(zip_path)
-    STORAGE.mkdir(parents=True, exist_ok=True)
     emit(event="open")
-    webview.start(private_mode=False, storage_path=str(STORAGE))
+    start()
 
 
 if __name__ == "__main__":
     try:
         main()
+    except SystemExit:
+        raise
     except Exception as e:  # noqa: BLE001
         emit(event="error", message=str(e))
         sys.exit(1)
