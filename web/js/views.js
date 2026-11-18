@@ -952,7 +952,7 @@ export async function impostazioni(ctx) {
       })()),
     sharesPanel(ctx, sh.shares),
     h("section", { class: "panel" }, h("h2", {}, "Spazio usato sul Mac"),
-      h("div", { class: "stats" }, stat(fmt.bytes(cfg.sizes.thumbs), "miniature"), stat(fmt.bytes(cfg.sizes.previews), "anteprime grandi"), stat(fmt.bytes(cfg.sizes.faces), "volti"), stat(fmt.bytes(cfg.sizes.db), "database"), stat(fmt.bytes(cfg.sizes.models), "modelli")),
+      h("div", { class: "stats" }, stat(fmt.bytes(cfg.sizes.thumbs), "miniature"), stat(fmt.bytes(cfg.sizes.previews), cfg.sizes.previews_max ? `anteprime grandi (max ${fmt.bytes(cfg.sizes.previews_max)})` : "anteprime grandi"), stat(fmt.bytes(cfg.sizes.faces), "volti"), stat(fmt.bytes(cfg.sizes.db), "database"), stat(fmt.bytes(cfg.sizes.models), "modelli")),
       h("p", { class: "muted small" }, cfg.data_dir),
       h("p", { class: "muted small" }, cfg.backups?.length ? `Copia di sicurezza del database: ${cfg.backups.length === 1 ? "1 copia" : cfg.backups.length + " copie"} nella cartella backups (ultima: ${cfg.backups.at(-1)}). Ne viene fatta una nuova solo quando apri l'app e qualcosa è cambiato.` : "Copia di sicurezza del database: viene fatta quando apri l'app e qualcosa è cambiato."),
       h("div", { class: "row" }, h("button", { class: "btn", onclick: async () => { await api.post("/api/cache/clear-previews"); toast("Cache svuotata"); ctx.reload(); } }, "Svuota le anteprime grandi"),

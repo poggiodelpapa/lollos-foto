@@ -165,7 +165,8 @@ def settings_get():
     return {"config": cfg, "data_dir": str(config.DATA_DIR),
             "sizes": {"thumbs": size(config.THUMB_DIR), "previews": size(config.PREVIEW_DIR) + size(config.MOTION_DIR),
                       "faces": size(config.FACE_DIR), "models": size(config.MODEL_DIR),
-                      "db": config.DB_PATH.stat().st_size if config.DB_PATH.exists() else 0},
+                      "db": config.DB_PATH.stat().st_size if config.DB_PATH.exists() else 0,
+                      "previews_max": cache.previews.max_bytes},
             "backups": sorted(p.name for p in (config.DATA_DIR / "backups").glob("lollos-*.db"))}
 
 

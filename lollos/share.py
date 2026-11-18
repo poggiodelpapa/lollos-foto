@@ -26,6 +26,7 @@ SITE = "https://www.swisstransfer.com/"
 # limite di SwissTransfer per invio (FAQ di Infomaniak, ottobre 2026: "fino a 50 GB"). In byte decimali,
 # il valore più prudente: meglio avvisare un poco prima che scoprirlo a metà caricamento.
 SWISS_LIMIT = 50 * 10 ** 9
+SWISS_LIMIT_LABEL = "50 GB"   # come lo scrive SwissTransfer (l'app mostra i byte in unità da 1024)
 _CHUNK = 4 << 20
 
 _lock = threading.Lock()
@@ -52,7 +53,7 @@ def summary(ids: list[int]) -> dict:
     except OSError:
         free = None
     return {"count": len(rows), "bytes": need, "free": free, "online": config.library_online(), "window": window_available(),
-            "limit": SWISS_LIMIT}
+            "limit": SWISS_LIMIT, "limit_label": SWISS_LIMIT_LABEL}
 
 
 def _safe_name(name: str) -> str:

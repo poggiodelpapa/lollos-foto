@@ -192,7 +192,7 @@ async function shareSelected() {
     body: h("div", {},
       h("p", { class: "muted" }, `Originali, ${fmt.bytes(s.bytes)}, con data e posizione dello scatto. ${send ? "Creo lo zip e apro SwissTransfer." : "Creo lo zip nella cartella Download."}`),
       h("label", { class: "field-label" }, "Nome dello zip"), name,
-      tooBig ? h("p", { class: "small warn" }, `SwissTransfer accetta al massimo ${fmt.bytes(s.limit)} per invio: togli qualche video o dividi la selezione in più invii.`) : null,
+      tooBig ? h("p", { class: "small warn" }, `SwissTransfer accetta al massimo ${s.limit_label} per invio: togli qualche video o dividi la selezione in più invii.`) : null,
       short ? h("p", { class: "small warn" }, `Sul Mac restano solo ${fmt.bytes(s.free)} liberi: non bastano.`) : null),
     actions: [{ label: "Annulla", value: null }, { label: send ? "Crea e invia" : "Crea solo lo zip", value: () => name.value.trim() || def, primary: true }],
   });
