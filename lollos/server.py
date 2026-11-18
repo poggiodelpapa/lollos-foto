@@ -340,6 +340,16 @@ VIDEO_CACHE = config.VIDEO_DIR
 VIDEO_CACHE_MAX = 4 * 1024 ** 3   # copie riadattate per il browser: al massimo 4 GB, poi si tolgono le più vecchie
 
 
+def _tool_timeout(src: Path, mb_per_s: float) -> float:
+    """Tempo massimo per ffmpeg su un video: largo (la velocità dipende dall'hard disk), ma mai infinito,
+    così un file corrotto non tiene bloccati gli altri video dietro _transcode_lock."""
+    try:
+        size = src.stat().st_size
+    except OSError:
+        size = 0
+    return 120 + size / (mb_per_s * 1024 ** 2)
+
+
 def _browser_ready(asset_id: int, src: Path) -> bool:
     """Il browser riproduce il file così com'è? Serve: traccia video per prima, audio solo AAC, niente altro.
 
@@ -351,8 +361,11 @@ def _browser_ready(asset_id: int, src: Path) -> bool:
     probe = config.tool("ffprobe")
     if not probe:
         return True
-    out = subprocess.run([probe, "-v", "error", "-show_entries", "stream=codec_type,codec_name", "-of", "json", str(src)],
-                         capture_output=True, text=True).stdout
+    try:
+        out = subprocess.run([probe, "-v", "error", "-show_entries", "stream=codec_type,codec_name", "-of", "json",
+                              str(src)], capture_output=True, text=True, timeout=30).stdout
+    except subprocess.TimeoutExpired:
+        return True  # non riesco a capirlo: provo con l'originale (non lo metto in cache: ritento la prossima volta)
     streams = json.loads(out or "{}").get("streams", [])
     ok = (bool(streams) and streams[0].get("codec_type") == "video"
           and all(s.get("codec_name") == "aac" for s in streams if s.get("codec_type") == "audio")
@@ -387,11 +400,14 @@ def video(asset_id: int):
         with _transcode_lock:
             if not out.exists():
                 tmp = VIDEO_CACHE / f"{asset_id}.tmp.mp4"
-                res = subprocess.run(
-                    [ffmpeg, "-v", "error", "-y", "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy",
-                     "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-map_metadata", "-1", str(tmp)],
-                    capture_output=True)
-                if res.returncode != 0:
+                try:
+                    res = subprocess.run(
+                        [ffmpeg, "-v", "error", "-y", "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy",
+                         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-map_metadata", "-1", str(tmp)],
+                        capture_output=True, timeout=_tool_timeout(src, 10))
+                except subprocess.TimeoutExpired:
+                    res = None
+                if res is None or res.returncode != 0:
                     tmp.unlink(missing_ok=True)
                     return original(asset_id)
                 tmp.replace(out)
@@ -473,11 +489,14 @@ def playable(asset_id: int):
         tmp = out.with_suffix(".tmp.mp4")
         with _transcode_lock:
             if not out.exists():
-                res = subprocess.run(
-                    [ffmpeg, "-v", "error", "-y", "-i", str(src), "-c:v", "h264_videotoolbox", "-b:v", "8M",
-                     "-vf", "scale='min(1920,iw)':-2", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart",
-                     str(tmp)], capture_output=True)
-                if res.returncode != 0:
+                try:
+                    res = subprocess.run(
+                        [ffmpeg, "-v", "error", "-y", "-i", str(src), "-c:v", "h264_videotoolbox", "-b:v", "8M",
+                         "-vf", "scale='min(1920,iw)':-2", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart",
+                         str(tmp)], capture_output=True, timeout=_tool_timeout(src, 2))
+                except subprocess.TimeoutExpired:
+                    res = None
+                if res is None or res.returncode != 0:
                     tmp.unlink(missing_ok=True)
                     raise HTTPException(500, "Conversione video fallita")
                 tmp.replace(out)

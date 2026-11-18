@@ -4,7 +4,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import select
 import subprocess
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -18,7 +20,12 @@ Progress = Callable[[int, int, str], None]
 # --------------------------------------------------------------------------- exiftool
 
 class ExifTool:
-    """Un solo processo exiftool tenuto aperto (-stay_open): molto più veloce di uno per file."""
+    """Un solo processo exiftool tenuto aperto (-stay_open): molto più veloce di uno per file.
+
+    Ogni richiesta ha un tempo massimo. Se exiftool si blocca o si chiude (un file corrotto può farlo),
+    il processo viene riavviato e il gruppo riletto un file alla volta: il file che dà problemi resta
+    senza metadati (la data arriva dal nome o dalla cartella) e gli altri si leggono normalmente.
+    """
 
     TAGS = [
         "-DateTimeOriginal", "-CreateDate", "-OffsetTimeOriginal", "-GPSLatitude", "-GPSLongitude",
@@ -26,29 +33,51 @@ class ExifTool:
         "-FocalLength", "-ImageWidth", "-ImageHeight", "-Orientation", "-Rotation", "-Duration",
         "-MotionPhoto", "-MicroVideo", "-ProjectionType", "-UsePanoramaViewer",
     ]
+    TIMEOUT_BASE = 30.0      # secondi per richiesta, più…
+    TIMEOUT_PER_FILE = 1.5   # …questi per ogni file (un hard disk che si risveglia ci mette qualche secondo)
+    _READY = b"{ready}\n"
 
     def __init__(self) -> None:
-        exe = config.tool("exiftool")
-        if not exe:
+        self.exe = config.tool("exiftool")
+        if not self.exe:
             raise RuntimeError("exiftool non trovato (installalo con: brew install exiftool)")
+        self.skipped: list[str] = []   # file saltati perché exiftool si bloccava
+        self._start()
+
+    def _start(self) -> None:
         self.p = subprocess.Popen(
-            [exe, "-stay_open", "True", "-@", "-"],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            [self.exe, "-stay_open", "True", "-@", "-"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0,
         )
 
-    def _run(self, args: list[str]) -> bytes:
+    def _restart(self) -> None:
+        self.p.kill()
+        try:
+            self.p.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+        self._start()
+
+    def _run(self, args: list[str], timeout: float) -> bytes:
+        """Manda una richiesta e legge la risposta fino a {ready}. TimeoutError se non arriva in tempo."""
         assert self.p.stdin and self.p.stdout
-        self.p.stdin.write(("\n".join(args) + "\n-execute\n").encode("utf-8"))
-        self.p.stdin.flush()
+        try:
+            self.p.stdin.write(("\n".join(args) + "\n-execute\n").encode("utf-8"))
+            self.p.stdin.flush()
+        except OSError as e:
+            raise RuntimeError("exiftool si è chiuso inaspettatamente") from e
+        fd = self.p.stdout.fileno()
+        deadline = time.monotonic() + timeout
         out = bytearray()
-        while True:
-            line = self.p.stdout.readline()
-            if not line:
+        while not (out.endswith(self._READY) and (len(out) == len(self._READY) or out[-len(self._READY) - 1] == 10)):
+            left = deadline - time.monotonic()
+            if left <= 0 or not select.select([fd], [], [], left)[0]:
+                raise TimeoutError
+            chunk = os.read(fd, 1 << 16)
+            if not chunk:
                 raise RuntimeError("exiftool si è chiuso inaspettatamente")
-            if line.strip() == b"{ready}":
-                break
-            out += line
-        return bytes(out)
+            out += chunk
+        return bytes(out[:-len(self._READY)])
 
     def metadata(self, paths: Iterable[Path]) -> dict[str, dict]:
         """Metadati per un gruppo di file. Chiave: percorso assoluto."""
@@ -57,7 +86,18 @@ class ExifTool:
             return {}
         args = ["-json", "-n", "-fast2", "-charset", "filename=utf8",
                 "-api", "QuickTimeUTC=1", "-api", "LargeFileSupport=1", *self.TAGS, *paths]
-        raw = self._run(args)
+        try:
+            raw = self._run(args, self.TIMEOUT_BASE + self.TIMEOUT_PER_FILE * len(paths))
+        except (TimeoutError, RuntimeError):
+            self._restart()
+            if len(paths) == 1:
+                self.skipped.append(paths[0])
+                print(f"exiftool non riesce a leggere {paths[0]}: lo salto", file=sys.stderr, flush=True)
+                return {}
+            found: dict[str, dict] = {}
+            for p in paths:          # isolo il file che blocca
+                found.update(self.metadata([p]))
+            return found
         try:
             rows = json.loads(raw.decode("utf-8", "replace")) if raw.strip() else []
         except ValueError:

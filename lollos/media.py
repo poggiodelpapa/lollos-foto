@@ -16,6 +16,8 @@ BASE_SIDE = 1600   # lato lungo dell'immagine di lavoro (miniatura, volti, ricer
 THUMB_SHORT = 360
 THUMB_LONG_MAX = 1400
 PREVIEW_SIDE = 2560
+# tempi massimi per i programmi esterni: un file corrotto può bloccarli, e senza limite si fermerebbe tutto
+TOOL_TIMEOUT = 60      # un fotogramma, un'anteprima da un RAW
 
 
 def _tmp(ext: str) -> Path:
@@ -69,7 +71,10 @@ def _raw_to_jpeg(path: Path, max_side: int) -> Path:
     exe = config.tool("exiftool")
     if exe:
         for tag in ("-JpgFromRaw", "-PreviewImage"):
-            r = subprocess.run([exe, "-b", tag, str(path)], capture_output=True)
+            try:
+                r = subprocess.run([exe, "-b", tag, str(path)], capture_output=True, timeout=TOOL_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                break  # exiftool bloccato su questo file: provo con sips
             if r.returncode != 0 or len(r.stdout) < 50_000:
                 continue
             try:
@@ -78,7 +83,8 @@ def _raw_to_jpeg(path: Path, max_side: int) -> Path:
                     continue  # anteprima troppo piccola
                 if im.getexif().get(0x0112, 1) == 1:
                     # l'anteprima non porta l'orientamento: uso quello del RAW
-                    o = subprocess.run([exe, "-n", "-s3", "-Orientation", str(path)], capture_output=True, text=True)
+                    o = subprocess.run([exe, "-n", "-s3", "-Orientation", str(path)], capture_output=True, text=True,
+                                       timeout=TOOL_TIMEOUT)
                     op = _ORIENT.get(int(o.stdout.strip() or 1))
                     if op is not None:
                         im.convert("RGB").transpose(op).save(out, "JPEG", quality=90)
@@ -89,8 +95,12 @@ def _raw_to_jpeg(path: Path, max_side: int) -> Path:
                 continue
     sips = config.tool("sips")
     if sips:
-        r = subprocess.run([sips, "-s", "format", "jpeg", "-s", "formatOptions", "88", "-Z", str(max_side),
-                            str(path), "--out", str(out)], capture_output=True)
+        try:
+            r = subprocess.run([sips, "-s", "format", "jpeg", "-s", "formatOptions", "88", "-Z", str(max_side),
+                                str(path), "--out", str(out)], capture_output=True, timeout=TOOL_TIMEOUT * 2)
+        except subprocess.TimeoutExpired:
+            out.unlink(missing_ok=True)
+            raise RuntimeError("sips non riesce a sviluppare il RAW") from None
         if r.returncode == 0 and out.exists() and out.stat().st_size > 0:
             return out
     raise RuntimeError("impossibile leggere il RAW")
@@ -102,14 +112,21 @@ def _video_frame(path: Path, max_side: int, duration: float | None) -> Path:
         raise RuntimeError("ffmpeg non trovato (brew install ffmpeg)")
     out = _tmp("jpg")
     t = 0.0 if not duration else min(1.0, duration / 3)
+    err = ""
     for seek in (t, 0.0):
-        r = subprocess.run(
-            [ffmpeg, "-v", "error", "-y", "-ss", f"{seek:.2f}", "-i", str(path), "-frames:v", "1",
-             "-vf", f"scale='min({max_side},iw)':'min({max_side},ih)':force_original_aspect_ratio=decrease",
-             "-q:v", "3", str(out)], capture_output=True)
+        try:
+            r = subprocess.run(
+                [ffmpeg, "-v", "error", "-y", "-ss", f"{seek:.2f}", "-i", str(path), "-frames:v", "1",
+                 "-vf", f"scale='min({max_side},iw)':'min({max_side},ih)':force_original_aspect_ratio=decrease",
+                 "-q:v", "3", str(out)], capture_output=True, timeout=TOOL_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            err = f"ffmpeg non ha risposto in {TOOL_TIMEOUT} s"
+            continue
         if r.returncode == 0 and out.exists() and out.stat().st_size > 0:
             return out
-    raise RuntimeError("impossibile estrarre un fotogramma: " + r.stderr.decode("utf-8", "replace")[-200:])
+        err = r.stderr.decode("utf-8", "replace")[-200:]
+    out.unlink(missing_ok=True)
+    raise RuntimeError("impossibile estrarre un fotogramma: " + err)
 
 
 def load_base(path: Path, kind: str, duration: float | None = None, max_side: int = BASE_SIDE,
