@@ -24,7 +24,9 @@ from . import swisswin
 PROVE = swisswin.ASSETS / "prove"
 FAKE_LINK = "https://www.swisstransfer.com/dl/01a1eaa2-8486-73c4-a0d0-b01058512345"  # quello delle ricostruzioni
 
-# Controlli scritti come espressioni JS che restituiscono {nome: vero/falso}
+# Controlli scritti come espressioni JS che restituiscono {nome: vero/falso}. "Nascosto" vuol dire davvero non
+# disegnato (nessun riquadro sullo schermo), non solo marcato con una classe: così si accorge anche di uno stile rotto.
+VISIBLE = "const visible = (el) => !!el && el.getClientRects().length > 0;"
 SITE_CHECK = """JSON.stringify((() => {
   const brand = "rgb(75, 95, 224)";
   const form = document.querySelector("#app main form");
@@ -38,34 +40,34 @@ SITE_CHECK = """JSON.stringify((() => {
   };
 })())"""
 
-PROGRESS_CHECK = """JSON.stringify((() => {
+PROGRESS_CHECK = """JSON.stringify((() => { """ + VISIBLE + """
   const bar = document.querySelector(".lollos-progress");
   const w = parseFloat(bar?.querySelector(".lollos-bar i")?.style.width || "0");
   const anim = [...document.querySelectorAll("main div")].find((d) => d.style.width === "170px");
   return {
-    "compare la barra di Lollos": !!bar,
+    "compare la barra di Lollos": visible(bar),
     "la barra avanza": w > 14,
     "il testo dice «Caricamento … di …»": /^Caricamento \\d+% · [\\d,]+ MB di [\\d,]+ MB$/.test(bar?.querySelector("p")?.textContent || ""),
-    "il riquadro animato del sito è nascosto": !!anim?.closest(".lollos-hide"),
-    "«Annulla» resta, con lo stile di Lollos": !!document.querySelector("button.lollos-cancel") && getComputedStyle(document.querySelector("button.lollos-cancel")).display !== "none",
+    "il riquadro animato del sito è nascosto": !!anim && !visible(anim),
+    "«Annulla» resta, con lo stile di Lollos": visible(document.querySelector("button.lollos-cancel")),
   };
 })())"""
 
-FINAL_CHECK = """JSON.stringify((() => {
-  const hidden = (el) => !!el && (el.closest(".lollos-hide, .lollos-next") !== null || getComputedStyle(el).display === "none");
+FINAL_CHECK = """JSON.stringify((() => { """ + VISIBLE + """
+  const hidden = (el) => !!el && !visible(el);
   const logo = document.querySelector(".lollos-logo");
   const copy = [...document.querySelectorAll("main button")].find((b) => /Copia il link/.test(b.textContent));
   const next = [...document.querySelectorAll("main a")].find((a) => /Nuovo trasferimento/.test(a.textContent));
   const qr = document.querySelector("img[alt*='QR']");
   const art = document.querySelector("main svg[width='170']");
   return {
-    "il logo di Lollos c'è ed è caricato": !!logo && logo.naturalWidth > 0,
+    "il logo di Lollos c'è ed è caricato": visible(logo) && logo.naturalWidth > 0,
     "il logo sta sopra il titolo": !!logo && logo.nextElementSibling?.tagName === "H1",
     "l'illustrazione del sito è nascosta": hidden(art),
     "«Copia il link» è nascosto": hidden(copy),
     "«Nuovo trasferimento?» è nascosto": hidden(next),
     "il riquadro dell'app con il QR è nascosto": hidden(qr),
-    "il link resta visibile": !!document.querySelector("p.truncate") && !hidden(document.querySelector("p.truncate")),
+    "il link resta visibile": visible(document.querySelector("p.truncate")),
   };
 })())"""
 
