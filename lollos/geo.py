@@ -79,7 +79,7 @@ def _build() -> None:
         if line and not line.startswith("#"):
             p = line.split("\t")
             country[p[0]] = COUNTRY_IT.get(p[0], p[4])
-    names, admins, countries, ccs, lat, lon, pop = [], [], [], [], [], [], []
+    names, admins, countries, ccs, lat, lon, pop, tz = [], [], [], [], [], [], [], []
     with open(src, encoding="utf-8") as f:
         for line in f:
             p = line.rstrip("\n").split("\t")
@@ -92,9 +92,11 @@ def _build() -> None:
             lat.append(float(p[4]))
             lon.append(float(p[5]))
             pop.append(int(p[14] or 0))
+            tz.append(p[17] if len(p) > 17 else "")
     np.savez_compressed(
         _CACHE, name=np.array(names), admin=np.array(admins), country=np.array(countries), cc=np.array(ccs),
-        lat=np.array(lat, dtype=np.float32), lon=np.array(lon, dtype=np.float32), pop=np.array(pop, dtype=np.int64))
+        lat=np.array(lat, dtype=np.float32), lon=np.array(lon, dtype=np.float32), pop=np.array(pop, dtype=np.int64),
+        tz=np.array(tz))
 
 
 def _load() -> dict:
@@ -103,6 +105,10 @@ def _load() -> dict:
         if not _CACHE.exists():
             _build()
         z = np.load(_CACHE)
+        if "tz" not in z.files:   # cache creata prima che servissero i fusi orari
+            z.close()
+            _build()
+            z = np.load(_CACHE)
         d = {k: z[k] for k in z.files}
         la, lo = np.radians(d["lat"]), np.radians(d["lon"])
         d["xyz"] = np.stack([np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)], axis=1).astype(np.float32)
@@ -135,6 +141,20 @@ def lookup(lat: np.ndarray, lon: np.ndarray, k: int = 120) -> list[tuple[str, st
         for b in best:
             out.append((str(d["name"][b]), str(d["admin"][b]), str(d["country"][b]), str(d["cc"][b])))
     return out
+
+
+def timezone_at(lat: float, lon: float) -> str | None:
+    """Fuso orario (nome IANA, es. "Europe/Lisbon") del luogo abitato più vicino. Tutto offline.
+
+    Vicino a un confine può prendere il fuso del paese accanto: va bene per correggere l'ora di una foto
+    di qualche ora, non per un orologio. None se i dati dei luoghi non ci sono."""
+    try:
+        d = _load()
+    except Exception:  # noqa: BLE001
+        return None
+    la, lo = np.radians(lat), np.radians(lon)
+    q = np.array([np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)], dtype=np.float32)
+    return str(d["tz"][int(np.argmax(d["xyz"] @ q))]) or None
 
 
 def geocode_pending() -> int:

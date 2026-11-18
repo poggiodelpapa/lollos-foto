@@ -11,6 +11,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from . import config, db
 
@@ -147,7 +148,24 @@ def parse_exif_date(value) -> datetime | None:
         return None
 
 
-def date_from_name(name: str) -> datetime | None:
+def _utc_to_local(dt: datetime, lat: float | None, lon: float | None) -> datetime:
+    """Un orario UTC diventa l'ora locale del luogo dello scatto (dalle coordinate, offline);
+    senza coordinate, l'ora locale del Mac."""
+    utc = dt.replace(tzinfo=timezone.utc)
+    if lat is not None and lon is not None:
+        from . import geo
+        name = geo.timezone_at(lat, lon)
+        if name:
+            try:
+                return utc.astimezone(ZoneInfo(name)).replace(tzinfo=None)
+            except (ZoneInfoNotFoundError, ValueError):
+                pass
+    return utc.astimezone().replace(tzinfo=None)
+
+
+def date_from_name(name: str, lat: float | None = None, lon: float | None = None) -> datetime | None:
+    """Data dal nome del file. Alcuni nomi (PXL_ del Pixel) hanno l'orario in UTC: lo porto all'ora
+    del posto dove è stata scattata la foto, se ci sono le coordinate."""
     for rx, is_utc in _NAME_PATTERNS:
         m = rx.search(name)
         if not m:
@@ -160,10 +178,18 @@ def date_from_name(name: str) -> datetime | None:
         except ValueError:
             continue
         if is_utc:
-            dt = dt.replace(tzinfo=timezone.utc).astimezone().replace(tzinfo=None)
+            dt = _utc_to_local(dt, lat, lon)
         if _valid(dt):
             return dt
     return None
+
+
+def gps(meta: dict) -> tuple[float | None, float | None]:
+    """Coordinate valide dai metadati, altrimenti (None, None). 0,0 è il "nessuna posizione" di molte fotocamere."""
+    lat, lon = _num(meta.get("GPSLatitude")), _num(meta.get("GPSLongitude"))
+    if lat is None or lon is None or (abs(lat) < 1e-6 and abs(lon) < 1e-6) or abs(lat) > 90 or abs(lon) > 180:
+        return None, None
+    return lat, lon
 
 
 def best_date(meta: dict, name: str, folder: str, mtime: float) -> tuple[datetime, str]:
@@ -171,7 +197,7 @@ def best_date(meta: dict, name: str, folder: str, mtime: float) -> tuple[datetim
         dt = parse_exif_date(meta.get(tag))
         if dt:
             return dt, "exif"
-    dt = date_from_name(name)
+    dt = date_from_name(name, *gps(meta))
     if dt:
         return dt, "name"
     mt = datetime.fromtimestamp(mtime)
@@ -436,9 +462,7 @@ def read_metadata(progress: Progress | None = None, should_stop: Callable[[], bo
                 w, h = _num(m.get("ImageWidth"), int), _num(m.get("ImageHeight"), int)
                 if w and h and (m.get("Orientation") in (5, 6, 7, 8) or m.get("Rotation") in (90, 270)):
                     w, h = h, w
-                lat, lon = _num(m.get("GPSLatitude")), _num(m.get("GPSLongitude"))
-                if lat is None or lon is None or (abs(lat) < 1e-6 and abs(lon) < 1e-6) or abs(lat) > 90 or abs(lon) > 180:
-                    lat = lon = None
+                lat, lon = gps(m)
                 is_motion = 1 if (m.get("MotionPhoto") or m.get("MicroVideo")) and r["kind"] == "image" else 0
                 pano360 = str(m.get("ProjectionType", "")).lower() == "equirectangular"
                 con.execute(
