@@ -37,7 +37,13 @@ def main() -> None:
                 return
         if ml.missing_files():
             print("Scarico i modelli per ricerca e volti (solo la prima volta)…")
-            threading.Thread(target=ml.download_all, daemon=True).start()
+
+            def download():
+                try:
+                    ml.download_all()
+                except Exception as e:  # noqa: BLE001  (al prossimo avvio si riprova: i file a metà non restano)
+                    print(f"Modelli non scaricati: {e}")
+            threading.Thread(target=download, daemon=True).start()
         if "--no-browser" not in sys.argv:
             threading.Timer(1.2, lambda: webbrowser.open(url)).start()
         import atexit

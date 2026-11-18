@@ -11,6 +11,13 @@ import os
 import shutil
 from pathlib import Path
 
+# Certificati per le connessioni sicure: una variabile SSL_CERT_FILE/SSL_CERT_DIR vuota o che punta a un file
+# sparito (per esempio dopo aver tolto un vecchio Python) fa fallire ogni scaricamento. In quel caso la ignoro
+# e resto sui certificati del Python in uso.
+for _var in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
+    if _var in os.environ and not os.path.exists(os.environ[_var] or "/nonexistent"):
+        del os.environ[_var]
+
 APP_NAME = "Lollos Foto"
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 WEB_DIR = PROJECT_DIR / "web"

@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import string
 import threading
@@ -50,41 +51,84 @@ def missing_files() -> list[str]:
     return miss
 
 
-def _clip_files() -> list[tuple[Path, str]]:
-    """File del modello di ricerca, dall'elenco pubblicato (i pesi del testo sono divisi in molti file)."""
-    api = f"https://huggingface.co/api/models/immich-app/{CLIP_MODEL}/tree/main?recursive=true"
+def _hf_listing(repo: str) -> dict[str, tuple[int | None, str | None]]:
+    """Elenco pubblicato di un modello su Hugging Face: percorso -> (dimensione, sha256 se c'è)."""
+    api = f"https://huggingface.co/api/models/immich-app/{repo}/tree/main?recursive=true"
     req = urllib.request.Request(api, headers={"User-Agent": "lollos-foto"})
     with urllib.request.urlopen(req, timeout=60) as r:
         listing = json.load(r)
+    return {f["path"]: (f.get("size"), (f.get("lfs") or {}).get("oid"))
+            for f in listing if f.get("type") == "file" and f.get("path")}
+
+
+Download = tuple[Path, str, int | None, str | None]   # destinazione, indirizzo, dimensione, sha256 attesi
+
+
+def _clip_files() -> list[Download]:
+    """File del modello di ricerca, dall'elenco pubblicato (i pesi del testo sono divisi in molti file)."""
     out = []
-    for f in listing:
-        path = f.get("path", "")
-        if f.get("type") != "file" or "rknpu" in path or path.endswith((".armnn", ".md", ".gitattributes")):
+    for path, (size, sha) in _hf_listing(CLIP_MODEL).items():
+        if "rknpu" in path or path.endswith((".armnn", ".md", ".gitattributes")):
             continue
         if path == "config.json" or path.startswith(("visual/", "textual/")):
-            out.append((config.MODEL_DIR / CLIP_DIR / path, f"{HF}/{CLIP_MODEL}/resolve/main/{path}"))
+            out.append((config.MODEL_DIR / CLIP_DIR / path, f"{HF}/{CLIP_MODEL}/resolve/main/{path}", size, sha))
     return out
+
+
+def _face_files() -> list[Download]:
+    try:
+        listing = _hf_listing("buffalo_l")
+    except Exception:  # noqa: BLE001  (senza elenco controllo almeno la lunghezza dichiarata dal server)
+        listing = {}
+    out = []
+    for rel, url in MODEL_FILES.items():
+        size, sha = listing.get(rel.removeprefix("faces/"), (None, None))
+        out.append((config.MODEL_DIR / rel, url, size, sha))
+    return out
+
+
+def _fetch(dest: Path, url: str, size: int | None, sha256: str | None) -> None:
+    """Scarica in un file .part e lo rinomina solo se è completo e integro: dimensione dichiarata dal server,
+    dimensione e impronta sha256 pubblicate (quando ci sono). Altrimenti lo cancella e lo segnala."""
+    part = dest.with_suffix(dest.suffix + ".part")
+    h = hashlib.sha256()
+    got = 0
+    req = urllib.request.Request(url, headers={"User-Agent": "lollos-foto"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r, open(part, "wb") as f:
+            declared = r.headers.get("Content-Length")
+            while chunk := r.read(1 << 20):
+                f.write(chunk)
+                h.update(chunk)
+                got += len(chunk)
+        problem = None
+        if declared and declared.isdigit() and got != int(declared):
+            problem = f"ricevuti {got} byte su {declared}"
+        elif size is not None and got != size:
+            problem = f"dimensione {got} invece di {size}"
+        elif sha256 and h.hexdigest() != sha256:
+            problem = "impronta sha256 diversa da quella pubblicata"
+        if problem:
+            raise RuntimeError(f"{dest.name}: scaricamento incompleto o rovinato ({problem}). Riprova.")
+        part.replace(dest)
+    finally:
+        part.unlink(missing_ok=True)
 
 
 def download_all(log=print) -> None:
     """Scarica modelli e dati geografici mancanti (qualche GB, una volta sola)."""
-    todo = [(config.MODEL_DIR / k, u) for k, u in MODEL_FILES.items()]
+    todo: list[Download] = _face_files() if any(not (config.MODEL_DIR / k).exists() for k in MODEL_FILES) else []
     clip_missing = not (config.MODEL_DIR / _CLIP_READY).exists()
     if clip_missing:
         todo += _clip_files()
     if not (config.GEO_DIR / "cities.npz").exists():
-        todo += [(config.GEO_DIR / k, u) for k, u in GEO_FILES.items()]
-    for dest, url in todo:
+        todo += [(config.GEO_DIR / k, u, None, None) for k, u in GEO_FILES.items()]
+    for dest, url, size, sha in todo:
         if dest.exists():
             continue
         dest.parent.mkdir(parents=True, exist_ok=True)
         log(f"Scarico {dest.name} …")
-        part = dest.with_suffix(dest.suffix + ".part")
-        req = urllib.request.Request(url, headers={"User-Agent": "lollos-foto"})
-        with urllib.request.urlopen(req, timeout=60) as r, open(part, "wb") as f:
-            while chunk := r.read(1 << 20):
-                f.write(chunk)
-        part.replace(dest)
+        _fetch(dest, url, size, sha)
     if clip_missing:
         (config.MODEL_DIR / _CLIP_READY).write_text(CLIP_MODEL)
         for old in (config.MODEL_DIR / "clip").iterdir():   # modelli di ricerca non più in uso
