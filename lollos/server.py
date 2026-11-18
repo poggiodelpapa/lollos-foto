@@ -13,7 +13,7 @@ from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import config, db, importer, jobs, maps, media, ml, ocr, people, scanner, search, share
+from . import cache, config, db, importer, jobs, maps, media, ml, ocr, people, scanner, search, share
 
 app = FastAPI(title=config.APP_NAME, docs_url=None, redoc_url=None)
 CACHE_LONG = {"Cache-Control": "private, max-age=604800"}
@@ -214,6 +214,8 @@ def clear_previews():
     for d in (config.PREVIEW_DIR, config.MOTION_DIR):
         shutil.rmtree(d, ignore_errors=True)
         d.mkdir(parents=True, exist_ok=True)
+    cache.previews.reset()
+    cache.videos.reset()
     return {"ok": True}
 
 
@@ -320,6 +322,8 @@ def preview(asset_id: int):
             raise
         except Exception as e:  # noqa: BLE001
             raise HTTPException(500, str(e)) from e
+    else:
+        cache.previews.touch(cached)
     return FileResponse(cached, media_type="image/jpeg", headers=CACHE_LONG)
 
 
@@ -336,8 +340,7 @@ def original(asset_id: int, download: int = 0):
 
 _transcode_lock = threading.Lock()
 _probe_cache: dict[int, bool] = {}
-VIDEO_CACHE = config.VIDEO_DIR
-VIDEO_CACHE_MAX = 4 * 1024 ** 3   # copie riadattate per il browser: al massimo 4 GB, poi si tolgono le più vecchie
+VIDEO_CACHE = config.VIDEO_DIR   # copie riadattate per il browser: tetto in cache.videos
 
 
 def _tool_timeout(src: Path, mb_per_s: float) -> float:
@@ -374,15 +377,6 @@ def _browser_ready(asset_id: int, src: Path) -> bool:
     return ok
 
 
-def _trim_video_cache() -> None:
-    files = sorted(VIDEO_CACHE.glob("*.mp4"), key=lambda f: f.stat().st_atime)
-    total = sum(f.stat().st_size for f in files)
-    while files and total > VIDEO_CACHE_MAX:
-        f = files.pop(0)
-        total -= f.stat().st_size
-        f.unlink(missing_ok=True)
-
-
 @app.get("/api/video/{asset_id}")
 def video(asset_id: int):
     """Il video per il visualizzatore: l'originale se il browser lo regge, altrimenti una copia sul Mac
@@ -411,7 +405,9 @@ def video(asset_id: int):
                     tmp.unlink(missing_ok=True)
                     return original(asset_id)
                 tmp.replace(out)
-                _trim_video_cache()
+                cache.videos.added(out)
+    else:
+        cache.videos.touch(out)
     return FileResponse(out, media_type="video/mp4")
 
 
@@ -500,6 +496,9 @@ def playable(asset_id: int):
                     tmp.unlink(missing_ok=True)
                     raise HTTPException(500, "Conversione video fallita")
                 tmp.replace(out)
+                cache.videos.added(out)
+    else:
+        cache.videos.touch(out)
     return FileResponse(out, media_type="video/mp4")
 
 
@@ -507,6 +506,8 @@ def playable(asset_id: int):
 def motion(asset_id: int):
     r = _asset(asset_id)
     cached = config.shard(config.MOTION_DIR, asset_id, "mp4")
+    if cached.exists():
+        cache.previews.touch(cached)
     p = cached if cached.exists() else media.ensure_motion(_original_path(r), asset_id)
     if not p:
         raise HTTPException(404, "Nessun video incorporato")

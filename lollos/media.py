@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
-from . import config
+from . import cache, config
 
 Image.MAX_IMAGE_PIXELS = 400_000_000  # panorami grandi
 BASE_SIDE = 1600   # lato lungo dell'immagine di lavoro (miniatura, volti, ricerca)
@@ -169,6 +169,7 @@ def ensure_preview(path: Path, kind: str, asset_id: int, duration: float | None 
     tmp = out.with_suffix(".tmp")
     im.save(tmp, "JPEG", quality=86, optimize=False)
     tmp.replace(out)
+    cache.previews.added(out)
     return out
 
 
@@ -186,6 +187,7 @@ def ensure_motion(path: Path, asset_id: int) -> Path | None:
     tmp = out.with_suffix(".tmp")
     tmp.write_bytes(data[start:])
     tmp.replace(out)
+    cache.previews.added(out)
     return out
 
 
