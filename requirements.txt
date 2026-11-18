@@ -1,0 +1,8 @@
+fastapi>=0.115
+uvicorn>=0.30
+pillow>=10
+numpy>=1.26
+onnxruntime>=1.18
+tokenizers>=0.19
+pyobjc-framework-Vision; sys_platform == "darwin"
+pywebview>=6.2; sys_platform == "darwin"

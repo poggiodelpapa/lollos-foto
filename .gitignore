@@ -1,0 +1,5 @@
+# ambiente Python e file generati
+.venv/
+__pycache__/
+*.pyc
+.DS_Store

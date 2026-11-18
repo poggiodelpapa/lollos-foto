@@ -1,0 +1,154 @@
+/* Stile di Lollos Foto sopra la pagina di SwissTransfer (finestra "Invia con SwissTransfer").
+   Prima i colori, i caratteri e gli arrotondamenti del sistema di design del sito (variabili --esds-*):
+   è la parte stabile. Poi si nasconde ciò che non serve (sfondi, intestazione, pagina promozionale).
+   Se il sito cambia struttura, al peggio torna visibile qualche elemento: il sito funziona comunque. */
+html:root {
+  --esds-color-background-brand: #4b5fe0;
+  --esds-color-background-brand-swisstransfer: #4b5fe0;
+  --esds-color-content-brand: #4b5fe0;
+  --esds-color-content-brand-swisstransfer: #4b5fe0;
+  --esds-color-border-brand: #4b5fe0;
+  --esds-color-border-brand-swisstransfer: #4b5fe0;
+  --esds-color-content-on-brand: #ffffff;
+  --esds-color-content-on-brand-swisstransfer: #ffffff;
+  --esds-color-state-focus: #4b5fe0;
+  --esds-color-content-primary: #1b1c21;
+  --esds-color-content-secondary: #3b3e47;
+  --esds-color-content-tertiary: #646a76;
+  --esds-color-content-muted: #646a76;
+  --esds-color-border-dim1: #c9ccd6;
+  --esds-color-border-dim2: #dde0e7;
+  --esds-color-border-dim3: #dde0e7;
+  --esds-color-border-dim4: #eceef3;
+  --esds-color-background-elevation-sunken: #f4f5f8;
+  --esds-color-background-elevation-overlay: #f4f5f8;
+  --esds-color-background-feedback-success-dim1: #1f9d55;
+  --esds-color-content-feedback-success: #1f9d55;
+  --esds-font-family-base: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  --esds-radius-md: 10px;
+  --esds-radius-lg: 10px;
+  --esds-radius-xl: 12px;
+  --esds-radius-2xl: 16px;
+  --default-font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  --color-primary: #4b5fe0;
+  --color-primary-dark: #3b4bc4;
+}
+
+html.lollos, html.lollos body { background: #f4f5f8 !important; font-family: var(--esds-font-family-base) !important; -webkit-font-smoothing: antialiased; }
+
+/* sfondi fotografici, intestazione e tutto ciò che sta sotto il riquadro di invio */
+html.lollos #app > div > div.absolute,
+html.lollos #app header,
+html.lollos #app main footer,
+html.lollos #app main > div > div ~ div,
+html.lollos #app > div > footer { display: none !important; }
+
+/* il riquadro di invio occupa la finestra, come un dialogo di Lollos */
+html.lollos #app > div { min-height: 100vh; }
+html.lollos #app main { justify-content: center; padding: 24px; }
+html.lollos #app main > div > div:first-child { min-height: 0 !important; max-height: none !important; }
+html.lollos #app main > div > div:first-child > div:first-child {
+  width: 100% !important; max-width: 680px !important; margin: 0 auto !important; flex: 1 1 auto;
+  background: #ffffff; border-radius: 16px; box-shadow: 0 6px 24px rgba(20, 22, 40, .10); overflow: hidden;
+}
+html.lollos #app main > div > div:first-child > div:first-child * { box-shadow: none; }
+
+/* pulsanti a pillola e campi come in Lollos */
+html.lollos #app main button { border-radius: 999px !important; font-weight: 500; }
+html.lollos #app main form input:not([type="file"]):not([type="checkbox"]):not([type="radio"]), html.lollos #app main form textarea {
+  border-radius: 10px !important; border: 1px solid #dde0e7 !important; min-height: 40px; font-size: 14px !important;
+}
+html.lollos #app main form input:focus, html.lollos #app main form textarea:focus {
+  border-color: #4b5fe0 !important; box-shadow: 0 0 0 3px #e7eafd !important; outline: none !important;
+}
+
+/* pulsanti e campi cambiano colore subito, senza la transizione del sito (che altrimenti mostra per un attimo
+   il verde); le altre animazioni del sito restano */
+html.lollos #app button, html.lollos #app a, html.lollos #app input { transition-property: opacity, transform !important; }
+
+/* il logo del sito: il titolo della finestra dice già "Invia con SwissTransfer" */
+html.lollos #app main .h-20.rounded-t { display: none !important; }
+
+/* ---------- modulo di invio: una sola colonna, come la finestra di Lollos ----------
+   Solo il modulo con il campo dei file: gli altri (codice di verifica via e-mail, ecc.) restano com'è il sito,
+   con i soli colori e caratteri di Lollos. Ancore stabili: <form>, input[type=file], aria-label, aria-pressed. */
+html.lollos #app main form:has(input[type="file"]) { flex-direction: column !important; padding: 24px 28px 22px; gap: 0; }
+html.lollos #app main form:has(input[type="file"]) > div { width: 100% !important; max-width: none !important; flex: none !important; height: auto !important; }
+html.lollos #app main form:has(input[type="file"]) > div > div { padding: 0 !important; height: auto !important; max-height: none !important; overflow: visible !important; }
+html.lollos #app main form:has(input[type="file"]) > div:first-child > div > div { height: auto !important; }
+
+/* file: "1 file aggiunto" sparisce (la riga del file mostra già il peso); la zona per aggiungere sta sopra, tratteggiata */
+html.lollos #app main form:has(input[type="file"]):has([role="presentation"].overflow-auto) > div:first-child > div > div > div:first-child:not(:has([role="presentation"])) { display: none !important; }
+html.lollos #app main form:has(input[type="file"]):has([role="presentation"].overflow-auto) > div:first-child > div > div { display: flex; flex-direction: column; gap: 8px; }
+html.lollos #app main form:has(input[type="file"]):has([role="presentation"].overflow-auto) > div:first-child > div > div > div:has(> [role="presentation"]) { margin: 0 !important; min-height: 0 !important; max-height: 240px !important; flex: none !important; }
+html.lollos #app main form:has(input[type="file"]) [role="presentation"].overflow-auto { background: transparent !important; padding: 0 !important; }
+html.lollos #app main form:has(input[type="file"]) [role="presentation"].overflow-auto > div > div {
+  border: 1px solid #e6e6ec; border-radius: 10px; padding: 4px 10px 4px 12px; margin-bottom: 8px; background: #fff;
+}
+html.lollos #app main form:has(input[type="file"]):has([role="presentation"].overflow-auto) > div:first-child > div > div > [role="presentation"]:last-child {
+  order: -1; border: 1.5px dashed #c9ccd6; border-radius: 12px; padding: 14px !important; background: #fff !important;
+  display: flex; justify-content: center;
+}
+html.lollos #app main form:has(input[type="file"]):has([role="presentation"].overflow-auto) > div:first-child > div > div > [role="presentation"]:last-child button { width: auto !important; }
+html.lollos #app main form:has(input[type="file"]):has([role="presentation"].overflow-auto) > div:first-child > div > div > [role="presentation"]:last-child button > span:first-child {
+  border-radius: 10px !important; background: #4b5fe0 !important; color: #fff !important; border-color: transparent !important;
+}
+
+/* Link / Posta elettronica: controllo a segmenti, "Link" per primo */
+html.lollos #app main form:has(input[type="file"]) > div:last-child > div > div { gap: 14px !important; padding: 18px 0 0 !important; }
+html.lollos #app main form:has(input[type="file"]) div:has(> button[aria-pressed]) {
+  display: inline-flex !important; align-self: flex-start; gap: 2px !important; padding: 3px !important;
+  border: 1px solid #e6e6ec; border-radius: 999px;
+}
+html.lollos #app main form:has(input[type="file"]) button[aria-pressed] {
+  height: 30px !important; padding: 0 14px !important; border: 0 !important; background: transparent !important;
+  color: #646a76 !important; font-size: 13px !important; width: auto !important;
+}
+html.lollos #app main form:has(input[type="file"]) button[aria-pressed="true"] { background: #4b5fe0 !important; color: #fff !important; order: -1; }
+
+/* campi: il titolo facoltativo sparisce; il messaggio resta solo per l'invio via e-mail */
+html.lollos #app main form:has(input[type="file"]) .space-y-4 { padding: 0 !important; overflow: visible !important; }
+html.lollos #app main form:has(input[type="file"]) .space-y-4 > div:has([aria-label^="Titolo"]) { display: none !important; }
+html.lollos #app main form:has(input[type="file"]):has(button[aria-pressed="true"]:not(:first-child)) .space-y-4 > div:has(textarea) { display: none !important; }
+html.lollos #app main form:has(input[type="file"]) .space-y-4 > div:has([aria-label="Il tuo indirizzo e-mail"])::before {
+  content: "La tua e-mail (arriva un codice di conferma)"; font-size: 12px; font-weight: 500; color: #646a76; margin-bottom: 2px;
+}
+
+/* in fondo: disponibilità e "Altre opzioni" su una riga, "Trasferisci" a destra come in Lollos */
+html.lollos #app main form:has(input[type="file"]) .sticky { position: static !important; padding: 18px 0 0 !important; background: transparent !important;
+  flex-direction: row !important; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border: 0 !important; }
+html.lollos #app main form:has(input[type="file"]) .sticky > div:first-child { width: auto !important; flex: 1 1 auto; gap: 8px; }
+html.lollos #app main form:has(input[type="file"]) button[role="combobox"] { border-radius: 999px !important; height: 36px !important; border: 1px solid #e6e6ec !important; }
+html.lollos #app main form:has(input[type="file"]) button[type="submit"] { width: auto !important; height: 40px !important; padding: 0 26px !important; margin-left: auto; }
+
+/* il riquadro è alto quanto il suo contenuto, centrato nella finestra */
+html.lollos #app main > div > div:first-child div:has(form) { height: auto !important; min-height: 0 !important; max-height: none !important; flex: none !important; }
+html.lollos #app main > div > div:first-child { justify-content: center; }
+
+/* prima di aggiungere i file: una zona tratteggiata, come nel resto dell'app */
+html.lollos #app main form:has(input[type="file"]):not(:has(button[aria-pressed])) > div > div {
+  border: 1.5px dashed #c9ccd6; border-radius: 12px; padding: 44px 20px 14px !important; min-height: 300px;
+}
+
+/* ---------- caricamento in corso: barra di Lollos al posto del riquadro animato (vedi bridge.js) ---------- */
+html.lollos .lollos-hide { display: none !important; }
+html.lollos .lollos-progress { width: 100%; max-width: 520px; margin: 28px auto 8px; }
+html.lollos .lollos-bar { height: 6px; background: #ececf2; border-radius: 99px; overflow: hidden; }
+html.lollos .lollos-bar i { display: block; height: 100%; width: 0; background: #4b5fe0; border-radius: 99px; transition: width .45s ease-out; }
+html.lollos .lollos-progress p { margin: 10px 0 0; font-size: 13px; color: #646a76; text-align: center; font-variant-numeric: tabular-nums; }
+html.lollos #app button.lollos-cancel {
+  width: auto !important; min-width: 120px; height: 36px !important; padding: 0 20px !important; margin: 0 auto;
+  background: #fff !important; border: 1px solid #dde0e7 !important; color: #1b1c21 !important;
+}
+
+/* ---------- pagina finale (vedi bridge.js): logo di Lollos, niente vuoti né QR dell'app ---------- */
+/* logo: sopra c'è solo il margine del riquadro (uguale a quello sotto), il titolo subito sotto */
+html.lollos .lollos-logo { display: block; flex: none; width: 132px; height: 132px; margin: 0 auto 16px !important; border-radius: 50%; }
+html.lollos .lollos-logo + * { margin-top: 0 !important; }
+html.lollos.lollos-done .lollos-fit { height: auto !important; min-height: 0 !important; max-height: none !important; flex: none !important; }
+html.lollos.lollos-done #app main > div > div:first-child { justify-content: center; }
+/* "Nuovo trasferimento?" non serve: la finestra si chiude da sola e il resto lo fa Lollos */
+html.lollos.lollos-done .lollos-next { display: none !important; }
+html.lollos.lollos-done #app main [class*="mt-auto"] { margin-top: 22px !important; }
+html.lollos .lollos-uploading { justify-content: center !important; gap: 0; }
+html.lollos .lollos-uploading > div:has(> button.lollos-cancel) { margin-top: 26px !important; }
