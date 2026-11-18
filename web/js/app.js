@@ -26,7 +26,7 @@ const ctx = {
   libraryChanged: async () => { await loadLibrary(); },
   startIndex: async () => { try { await api.post("/api/index/start"); toast("Indicizzazione avviata"); pollStatus(); } catch (e) { toast(e.message); } },
   // pagina standard: intestazione + griglia
-  page({ title, subtitle, back, header, items, grouped = true, empty, albumId, focus, name }) {
+  page({ title, subtitle, back, header, items, grouped = true, empty, albumId, focus, name, dayLinks = true }) {
     view.innerHTML = "";
     pageOpts = { albumId, title: name ?? title }; // title: anche nome proposto per lo zip da condividere
     if (title != null) {
@@ -36,7 +36,7 @@ const ctx = {
         items.length > 1 ? h("div", { class: "head-actions" }, h("button", { class: "btn", title: "Seleziona tutti gli elementi mostrati (⌘A)", html: `${icon("check", 16)}<span>Seleziona tutto</span>`, onclick: selectAll })) : null));
     } else if (back) view.append(h("div", { class: "page-head slim" }, h("a", { class: "back", href: back, "aria-label": "Indietro", html: icon("back", 20) })));
     if (header) view.append(header);
-    grid = new Grid(view, view, { items, grouped, empty, onOpen: (pos) => ctx.open(grid.items, pos) });
+    grid = new Grid(view, view, { items, grouped, empty, dayLinks, onOpen: (pos) => ctx.open(grid.items, pos) });
     grid.focus = focus != null ? L.pos.get(+focus) : undefined; // "vai alla data" dal visualizzatore
   },
 };

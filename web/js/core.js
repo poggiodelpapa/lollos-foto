@@ -60,6 +60,8 @@ export async function loadLibrary() {
 export const all = () => Array.from({ length: L.n }, (_, i) => i);
 // fuori dalla home: cartelle indicate in Impostazioni (es. Grandi Apparizioni), visibili da Cartelle e ricerca
 export const inTimeline = (i) => !L.folder_out?.[L.fo[i]];
+// dove sta l'elemento i nella libreria: il suo giorno nella timeline (o nella sua cartella, se è fuori dalla home)
+export const dayHash = (i) => inTimeline(i) ? `#/foto/${L.id[i]}` : `#/cartella/${encodeURIComponent(L.folders[L.fo[i]])}/${L.id[i]}`;
 export const where = (fn) => { const out = []; for (let i = 0; i < L.n; i++) if (fn(i)) out.push(i); return out; };
 export const fromIds = (ids) => ids.map((id) => L.pos.get(id)).filter((i) => i !== undefined);
 export const byDate = (idx) => idx.slice().sort((a, b) => a - b); // gli indici seguono già l'ordine per data

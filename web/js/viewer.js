@@ -1,5 +1,5 @@
 // Visualizzatore a schermo intero: zoom, video, Motion Photo, presentazione, pannello info.
-import { L, $, $$, h, api, fmt, icon, toast, dialog, esc, subtypeIs, inTimeline } from "./core.js";
+import { L, $, $$, h, api, fmt, icon, toast, dialog, esc, subtypeIs, dayHash as dayHashOf } from "./core.js";
 import { openEditor } from "./editor.js";
 
 const root = $("#viewer");
@@ -111,10 +111,7 @@ function go(hash) {
 }
 
 // Dove sta questa foto nella libreria: il suo giorno nella timeline (o nella sua cartella, se è fuori dalla home)
-function dateHash() {
-  const i = cur();
-  return inTimeline(i) ? `#/foto/${L.id[i]}` : `#/cartella/${encodeURIComponent(L.folders[L.fo[i]])}/${L.id[i]}`;
-}
+function dateHash() { return dayHashOf(cur()); }
 
 // ---------------------------------------------------------------- comandi che compaiono solo quando servono
 // Barra in alto, frecce e striscia di miniature stanno sopra la foto (che resta a tutto schermo): compaiono

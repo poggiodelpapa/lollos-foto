@@ -1,5 +1,5 @@
 // Le pagine dell'app. Ogni funzione riceve ctx = { view, page(), status } e disegna dentro #view.
-import { L, $, $$, h, api, fmt, icon, toast, dialog, prompt, esc, all, where, inTimeline, fromIds, selection, subtypeIs, placeOf, loadLibrary, linkBox } from "./core.js";
+import { L, $, $$, h, api, fmt, icon, toast, dialog, prompt, esc, all, where, inTimeline, fromIds, selection, subtypeIs, placeOf, loadLibrary, linkBox, dayHash as dayHashOf } from "./core.js";
 import { baseTiles, openViewer, viewerOpen } from "./viewer.js";
 import { Grid, topPlaces } from "./grid.js";
 
@@ -23,7 +23,7 @@ export function foto(ctx, focus) {
       h("p", {}, ctx.status?.online ? "La libreria è vuota: avvia l'indicizzazione per leggere le foto dal disco. Gli originali non vengono mai modificati." : "Collega l'hard disk con le foto, poi avvia l'indicizzazione."),
       h("button", { class: "btn primary", disabled: !ctx.status?.online, onclick: () => ctx.startIndex() }, "Indicizza la libreria")));
   }
-  ctx.page({ title: null, header: head, items: where(inTimeline), empty: "", focus });
+  ctx.page({ title: null, header: head, items: where(inTimeline), empty: "", focus, dayLinks: false });  // è già la timeline
 }
 
 function memories() {
@@ -531,7 +531,7 @@ export function mappa(ctx, at, selId) {
     const place = topPlaces([i], 1)[0];
     const photoImg = h("img", { src: `/api/preview/${L.id[i]}`, alt: "", onerror: function () { if (L.th[i]) this.src = `/api/thumb/${L.id[i]}`; } });
     const open = () => openViewer(items, 0, { locate: (j) => (j === i ? photoImg : sheetGrid?.revealItem(j)) });
-    const dayHash = inTimeline(i) ? `#/foto/${L.id[i]}` : `#/cartella/${encodeURIComponent(L.folders[L.fo[i]])}/${L.id[i]}`;
+    const dayHash = dayHashOf(i);
     const body = h("div", { class: "ms-body" },
       h("button", { class: "ms-photo", title: "Apri la foto", onclick: open }, photoImg,
         L.k[i] === 1 ? h("span", { class: "badge", html: `${icon("play", 10, true)} ${L.d[i] ? fmt.dur(L.d[i]) : ""}` }) : null),
