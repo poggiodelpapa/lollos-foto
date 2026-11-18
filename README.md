@@ -26,7 +26,11 @@ La prima volta macOS può chiedere il permesso di accedere alla cartella Documen
   cancellazione: in quel caso le foto restano, con l'anteprima salvata sul Mac.
 - **Ad app chiusa non gira nulla**: niente servizi in sottofondo. Si apre quando serve e si chiude con `Ctrl+C`.
 - **Aggiorna la libreria** (in basso a sinistra o in Impostazioni) cerca i file nuovi e li analizza.
-  È riprendibile: se lo interrompi riparte da dove era.
+  È riprendibile: se lo interrompi riparte da dove era. Un file corrotto non la blocca: exiftool, ffmpeg e sips
+  hanno un tempo massimo, e il file che non risponde viene saltato (la data arriva dal nome o dalla cartella).
+- **Spazio sul Mac**: le anteprime grandi del visualizzatore (con i video delle Motion Photo) hanno un tetto di
+  2 GB, i video adattati per il browser altri 2 GB; oltre, si tolgono quelli aperti meno di recente e si
+  ricreano da soli quando servono. Miniature, volti e modelli non hanno tetto.
 
 ## Funzioni
 
@@ -36,6 +40,9 @@ La prima volta macOS può chiedere il permesso di accedere alla cartella Documen
   anni e mesi ("agosto 2025"), persone, tipi ("video 2026") e contenuto ("tramonto al mare"), anche combinati
   ("pizza roma 2025"). Ciò che ha capito lo mostra in alto. Le schede dei risultati sono sempre nello stesso
   ordine, dal più certo al meno certo: categoria, luogo, testo scritto, somiglianza visiva
+- Data di ogni foto: quella EXIF; se manca, dal nome del file o dalla cartella `AAAA-MM`. I nomi `PXL_` del Pixel
+  hanno l'ora in UTC: diventa l'ora del posto dello scatto (fuso orario ricavato offline dalle coordinate, con i
+  dati GeoNames), o del Mac se la foto non ha posizione
 - Date in ogni forma: "27 marzo 2025", "27/3/25", "2025-03-27", "marzo 2024", "estate 2023", "natale",
   "ferragosto 2022", "pasqua 2025", "dal 3 al 10 agosto 2025", "da marzo a maggio 2024", "anni 2010",
   "ieri", "mese scorso", "anno scorso"; senza anno valgono per tutti gli anni ("27 marzo", "natale")
@@ -55,7 +62,7 @@ La prima volta macOS può chiedere il permesso di accedere alla cartella Documen
 - Cartelle fuori dalla home (di serie "Grandi Apparizioni"): indicizzate e visibili da Cartelle e ricerca, ma non
   nella timeline di Foto. Si cambiano in Impostazioni
 - Video: quelli con audio che il browser non legge (Olympus in PCM, alcuni Pixel) vengono adattati sul Mac alla
-  prima apertura, senza ricodificare le immagini. Queste copie si cancellano quando chiudi l'app (Ctrl+C o
+  prima apertura, senza ricodificare le immagini (al massimo 2 GB). Queste copie si cancellano quando chiudi l'app (Ctrl+C o
   chiudendo la finestra del Terminale) e comunque al successivo avvio. "Mostra nel Finder" apre la cartella
   dell'originale
 - Pannello informazioni: clic su un volto con nome apre la persona, su "Chi è?" chiede il nome; la x piccola
@@ -77,8 +84,14 @@ La prima volta macOS può chiedere il permesso di accedere alla cartella Documen
   subito lo zip. Controlli anti-bot, codice via email e condizioni d'uso restano quelli del sito: la prima volta
   vanno accettate le condizioni, poi restano salvate sul Mac (`LollosFoto/swisstransfer`). Appena la pagina mostra
   il link, la finestra si chiude con una dissolvenza e Lollos mostra il link con il logo
-  (`web/img/logo.png`, lo stesso dell'app; le misure piccole `logo-32/64/180/256/512.png` sono ricavate da lì) e il pulsante "Copia"; i link restano in Impostazioni →
-  Condivisioni con la scadenza. Se il sito cambia aspetto si perde solo il ritocco grafico (`lollos/swiss/theme.css`)
+  (`web/img/logo.png`, lo stesso dell'app; le misure piccole `logo-32/64/180/256/512.png` sono ricavate da lì) e il
+  pulsante "Copia". Lì "Sposta lo zip nel Cestino" toglie lo zip da Download (è già su SwissTransfer; dal Cestino si
+  recupera). I link restano in Impostazioni → Condivisioni con la scadenza; quelli scaduti stanno sotto "Mostra
+  scaduti". Oltre i 50 GB (il limite di SwissTransfer per invio) Lollos avvisa prima e crea solo lo zip.
+  Se il sito cambia aspetto si perde solo il ritocco grafico (`lollos/swiss/theme.css`). Per controllare che tutto
+  funzioni ancora: `.venv/bin/python -m lollos.swisswin --prova` (circa 10 secondi, non carica nulla: apre il sito,
+  controlla modulo e colori, poi prova barra di caricamento e pagina finale sulle ricostruzioni in `lollos/swiss/prove/`;
+  con `--immagini <cartella>` salva un'immagine per passo)
 - Pile: RAW+JPG, originale+modificata e scatti COVER/ORIGINAL del Pixel compaiono come un solo elemento.
   Nel visualizzatore, in alto sopra la foto, un selettore passa da una versione all'altra con nomi chiari
   ("Originale", "Modificata", "RAW", "Lunga esposizione", "Senza effetto"; se due coincidono si aggiunge il
@@ -124,7 +137,9 @@ il file viene lasciato fuori e segnalato.
 ## Requisiti
 
 macOS con Python 3.14 di Homebrew (con `pywebview` per la finestra di SwissTransfer, in `requirements.txt`), `exiftool` e `ffmpeg` (`brew install exiftool ffmpeg`), `adb` per l'import via USB
-(`brew install android-platform-tools`). I modelli (1,7 GB) si scaricano da soli al primo avvio.
+(`brew install android-platform-tools`). I modelli (1,7 GB) si scaricano da soli al primo avvio e vengono
+controllati (dimensione e impronta sha256 pubblicate): un download interrotto o rovinato viene scartato e si
+riprova all'avvio successivo.
 
 Modelli usati, tutti in locale: SigLIP2 ViT-B/16 multilingue per la ricerca (lo stesso che Immich propone
 per le lingue diverse dall'inglese), SCRFD + ArcFace (buffalo_l, licenza per uso non commerciale) per i volti,
@@ -145,8 +160,12 @@ lollos/      backend Python (FastAPI + SQLite)
   ocr.py       testo scritto nelle foto (Vision)    dates.py     date scritte nella ricerca
   maps.py      luoghi da OpenStreetMap              districts.py confini dei quartieri (OpenStreetMap)
   share.py     zip da condividere, link salvati     swisswin.py  finestra di SwissTransfer (pywebview)
-  server.py    API e server web
+  swissprova.py prova automatica della finestra     swiss/       stile, script e ricostruzioni per la prova
+  cache.py     tetti di spazio di anteprime e video server.py    API e server web
 web/         interfaccia (JavaScript puro, nessuna build): core, grid, viewer, editor, views, app
 ```
 
 Da riga di comando: `.venv/bin/python -m lollos index` indicizza senza aprire l'interfaccia.
+
+Il progetto è sotto git, solo in locale (nessun server remoto): `git log` mostra le modifiche, `git diff` quelle
+non ancora salvate.
