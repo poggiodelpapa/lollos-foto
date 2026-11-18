@@ -884,7 +884,7 @@ const stat = (value, label) => h("div", { class: "stat" }, h("b", {}, value), h(
 // link creati con "Condividi": restano qui finché non li togli; quelli scaduti si vedono attenuati
 function sharesPanel(ctx, shares) {
   const now = Date.now() / 1000;
-  const rows = shares.map((x) => {
+  const row = (x) => {
     const expired = x.expires_ts && x.expires_ts < now;
     const when = [fmt.dayMonth(x.created_ts), fmt.plural(x.count || 0, "elemento", "elementi"),
       x.expires_ts ? (expired ? "scaduto" : `scade il ${fmt.dayMonth(x.expires_ts)}`) : null].filter(Boolean).join(" · ");
@@ -893,9 +893,13 @@ function sharesPanel(ctx, shares) {
       linkBox(x.link),
       h("button", { class: "icon-btn", title: "Togli dall'elenco (il trasferimento su SwissTransfer resta)", "aria-label": "Togli dall'elenco", html: icon("x", 18),
         onclick: async () => { await api.del(`/api/shares/${x.id}`); ctx.reload(); } }));
-  });
+  };
+  // i link scaduti non servono più: restano consultabili, ma chiusi sotto "Mostra scaduti"
+  const isExpired = (x) => x.expires_ts && x.expires_ts < now;
+  const active = shares.filter((x) => !isExpired(x)), expired = shares.filter(isExpired);
   return h("section", { class: "panel" }, h("h2", {}, "Condivisioni"),
-    rows.length ? h("div", {}, rows) : h("p", { class: "muted" }, "I link creati con “Condividi” compaiono qui, con la data di scadenza."));
+    active.length ? h("div", {}, active.map(row)) : h("p", { class: "muted" }, expired.length ? "Nessun link attivo." : "I link creati con “Condividi” compaiono qui, con la data di scadenza."),
+    expired.length ? h("details", { class: "shares-expired" }, h("summary", {}, `Mostra scaduti (${expired.length})`), h("div", {}, expired.map(row))) : null);
 }
 
 export async function impostazioni(ctx) {

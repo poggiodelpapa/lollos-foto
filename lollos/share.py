@@ -23,6 +23,9 @@ from . import config, db
 
 DOWNLOADS = Path.home() / "Downloads"
 SITE = "https://www.swisstransfer.com/"
+# limite di SwissTransfer per invio (FAQ di Infomaniak, ottobre 2026: "fino a 50 GB"). In byte decimali,
+# il valore più prudente: meglio avvisare un poco prima che scoprirlo a metà caricamento.
+SWISS_LIMIT = 50 * 10 ** 9
 _CHUNK = 4 << 20
 
 _lock = threading.Lock()
@@ -48,7 +51,8 @@ def summary(ids: list[int]) -> dict:
         free = shutil.disk_usage(DOWNLOADS).free
     except OSError:
         free = None
-    return {"count": len(rows), "bytes": need, "free": free, "online": config.library_online(), "window": window_available()}
+    return {"count": len(rows), "bytes": need, "free": free, "online": config.library_online(), "window": window_available(),
+            "limit": SWISS_LIMIT}
 
 
 def _safe_name(name: str) -> str:
@@ -97,7 +101,7 @@ def start(ids: list[int], name: str) -> dict:
         _state.clear()
         _state.update(running=True, cancel=False, done=0, total=len(rows), bytes_done=0, bytes_total=total,
                       path=str(out), name=out.name, error=None, skipped=[], finished=False,
-                      window=None, window_error=None, link=None, share=None)
+                      window=None, window_error=None, link=None, share=None, trashed=False)
     threading.Thread(target=_build, args=(rows, out), daemon=True).start()
     return status()
 
@@ -158,6 +162,26 @@ def reveal() -> None:
     p = Path(_state.get("path") or "")
     if p.exists():
         subprocess.run(["/usr/bin/open", "-R", str(p)], check=False)
+
+
+def trash_zip() -> dict:
+    """Sposta nel Cestino lo zip appena inviato: è già su SwissTransfer, in Download occuperebbe spazio per sempre.
+    Solo lo zip creato da questa condivisione, solo dopo che il link è pronto, e nel Cestino (si può recuperare)."""
+    p = Path(_state.get("path") or "")
+    if not (_state.get("finished") and _state.get("link")):
+        raise RuntimeError("Lo zip si può togliere solo dopo l'invio")
+    if not p.exists():
+        _state["trashed"] = True
+        return status()
+    if p.parent != DOWNLOADS or p.suffix != ".zip":
+        raise RuntimeError("Zip non riconosciuto")
+    import Foundation
+    ok, _, err = Foundation.NSFileManager.defaultManager().trashItemAtURL_resultingItemURL_error_(
+        Foundation.NSURL.fileURLWithPath_(str(p)), None, None)
+    if not ok:
+        raise RuntimeError(f"Non riesco a spostarlo nel Cestino: {err.localizedDescription() if err else 'errore sconosciuto'}")
+    _state["trashed"] = True
+    return status()
 
 
 def abort_on_exit() -> None:

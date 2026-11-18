@@ -454,6 +454,14 @@ def share_send():
         raise HTTPException(409, str(e)) from e
 
 
+@app.post("/api/share/trash")
+def share_trash():
+    try:
+        return share.trash_zip()
+    except RuntimeError as e:
+        raise HTTPException(409, str(e)) from e
+
+
 @app.get("/api/shares")
 def shares_list():
     return {"shares": share.list_shares(), "window": share.window_available()}
@@ -550,6 +558,28 @@ def set_hidden(body: dict = Body(...)):
 def _norm(s: str) -> str:
     import unicodedata
     return "".join(c for c in unicodedata.normalize("NFD", s.lower()) if unicodedata.category(c) != "Mn")
+
+
+_warming = threading.Lock()
+
+
+@app.post("/api/search/warm")
+def search_warm():
+    """L'utente ha cliccato nella barra di ricerca: mentre scrive preparo modello del testo e indice delle foto,
+    così la ricerca risponde subito anche dopo una pausa. Non aspetta: risponde e lavora in sottofondo."""
+    def warm():
+        if not _warming.acquire(blocking=False):
+            return  # c'è già un riscaldamento in corso
+        try:
+            if ml.available():
+                ml.clip().warm_text()
+            search.matrix()
+        except Exception as e:  # noqa: BLE001
+            print("preparazione della ricerca non riuscita:", e)
+        finally:
+            _warming.release()
+    threading.Thread(target=warm, daemon=True).start()
+    return {"ok": True}
 
 
 @app.get("/api/search")

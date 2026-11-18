@@ -174,17 +174,26 @@ class Clip:
     def embed_text(self, text: str) -> np.ndarray:
         return self._embed_text(" ".join(text.lower().translate(_PUNCT).split()))
 
+    def _ensure_text(self) -> None:
+        """Carica tokenizer e modello del testo se non ci sono (circa 3 secondi). Va chiamata con _lock preso."""
+        if self._textual is None:
+            from tokenizers import Tokenizer
+            self._tok = Tokenizer.from_file(str(config.MODEL_DIR / CLIP_DIR / "textual/tokenizer.json"))
+            self._tok.enable_padding(length=self.ctx, pad_id=0, pad_token="<pad>")
+            self._tok.enable_truncation(max_length=self.ctx)
+            self._textual = _session(f"{CLIP_DIR}/textual/model.onnx")
+            self._text_input = self._textual.get_inputs()[0]
+        self._text_used = time.time()
+
+    def warm_text(self) -> None:
+        """Prepara il modello del testo prima che serva (quando l'utente inizia a scrivere una ricerca)."""
+        with self._lock:
+            self._ensure_text()
+
     @lru_cache(maxsize=256)
     def _embed_text(self, text: str) -> np.ndarray:
         with self._lock:
-            if self._textual is None:
-                from tokenizers import Tokenizer
-                self._tok = Tokenizer.from_file(str(config.MODEL_DIR / CLIP_DIR / "textual/tokenizer.json"))
-                self._tok.enable_padding(length=self.ctx, pad_id=0, pad_token="<pad>")
-                self._tok.enable_truncation(max_length=self.ctx)
-                self._textual = _session(f"{CLIP_DIR}/textual/model.onnx")
-                self._text_input = self._textual.get_inputs()[0]
-            self._text_used = time.time()
+            self._ensure_text()
             dtype = np.int64 if "int64" in self._text_input.type else np.int32
             ids = np.array([self._tok.encode(text).ids], dtype=dtype)
             v = self._textual.run(None, {self._text_input.name: ids})[0][0]

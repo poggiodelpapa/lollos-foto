@@ -119,7 +119,8 @@ export class Grid {
       if (this.grouped) {
         const ts = L.t[items[part.start]];
         const top = part.w < 300 ? [] : topPlaces(items.slice(part.start, part.end), part.w < 520 ? 1 : 2);
-        html += `<div class="sec-h" style="left:${part.x.toFixed(1)}px;width:${part.w.toFixed(1)}px"><button class="sec-check" data-sec="${s}" data-part="${pi}" aria-label="Seleziona il giorno">${icon("check", 14)}</button><span class="sec-date">${ts ? fmt.day(ts) : "Senza data"}</span>${top.length ? `<span class="sec-place">${top.map(escHtml).join(" · ")}</span>` : ""}</div>`;
+        const on = this.daySelected(part);
+        html += `<div class="sec-h" style="left:${part.x.toFixed(1)}px;width:${part.w.toFixed(1)}px"><button class="sec-check${on ? " on" : ""}" data-sec="${s}" data-part="${pi}" aria-pressed="${on}" aria-label="${on ? "Deseleziona" : "Seleziona"} il giorno">${icon("check", 14)}</button><span class="sec-date">${ts ? fmt.day(ts) : "Senza data"}</span>${top.length ? `<span class="sec-place">${top.map(escHtml).join(" · ")}</span>` : ""}</div>`;
       }
       for (const [rs, n, ry, rh] of part.rows) {
         let x = part.x;
@@ -157,6 +158,19 @@ export class Grid {
   paintSelection() {
     this.el.classList.toggle("selecting", selection.ids.size > 0);
     for (const t of this.el.querySelectorAll(".tile")) t.classList.toggle("selected", selection.ids.has(+t.dataset.id));
+    for (const b of this.el.querySelectorAll(".sec-check")) {
+      const on = this.daySelected(this.sections[+b.dataset.sec].parts[+b.dataset.part]);
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on);
+      b.setAttribute("aria-label", on ? "Deseleziona il giorno" : "Seleziona il giorno");
+    }
+  }
+
+  // tutte le foto del giorno sono selezionate? (il cerchio accanto alla data diventa blu)
+  daySelected(part) {
+    if (!selection.ids.size) return false;
+    for (let p = part.start; p < part.end; p++) if (!selection.ids.has(L.id[this.items[p]])) return false;
+    return true;
   }
 
   // aggiorna i badge (es. cuore) senza ricostruire tutto

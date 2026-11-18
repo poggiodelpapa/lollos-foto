@@ -87,6 +87,14 @@ document.addEventListener("click", (e) => {
   if (document.body.classList.contains("nav-open") && !e.target.closest("#sidebar")) document.body.classList.remove("nav-open");
 });
 $(".search-icon").innerHTML = icon("search", 18);
+// appena si clicca nella barra il server prepara il modello di ricerca (dopo 15 minuti senza ricerche lo toglie
+// dalla RAM e ricaricarlo richiede qualche secondo): mentre si scrive la frase, è già pronto
+let lastWarm = 0;
+$("#search-input").addEventListener("focus", () => {
+  if (Date.now() - lastWarm < 60000) return;
+  lastWarm = Date.now();
+  api.post("/api/search/warm").catch(() => {});
+});
 $("#search-form").addEventListener("submit", (e) => {
   e.preventDefault();
   const q = $("#search-input").value.trim();
@@ -176,13 +184,17 @@ async function shareSelected() {
   const def = (pageOpts?.title || "Foto").replace(/[“”"]/g, "").trim() || "Foto";
   const name = h("input", { class: "input", type: "text", value: def });
   const short = s.free != null && s.free < s.bytes + 200 * 2 ** 20;
+  // oltre il limite di SwissTransfer lo zip si può ancora creare (per un altro servizio), ma non si apre la finestra
+  const tooBig = s.limit && s.bytes > s.limit;
+  const send = s.window && !tooBig;
   const chosen = await dialog({
     title: `Condividi ${fmt.plural(s.count, "elemento", "elementi")}`,
     body: h("div", {},
-      h("p", { class: "muted" }, `Originali, ${fmt.bytes(s.bytes)}, con data e posizione dello scatto. ${s.window ? "Creo lo zip e apro SwissTransfer." : "Creo lo zip nella cartella Download."}`),
+      h("p", { class: "muted" }, `Originali, ${fmt.bytes(s.bytes)}, con data e posizione dello scatto. ${send ? "Creo lo zip e apro SwissTransfer." : "Creo lo zip nella cartella Download."}`),
       h("label", { class: "field-label" }, "Nome dello zip"), name,
+      tooBig ? h("p", { class: "small warn" }, `SwissTransfer accetta al massimo ${fmt.bytes(s.limit)} per invio: togli qualche video o dividi la selezione in più invii.`) : null,
       short ? h("p", { class: "small warn" }, `Sul Mac restano solo ${fmt.bytes(s.free)} liberi: non bastano.`) : null),
-    actions: [{ label: "Annulla", value: null }, { label: s.window ? "Crea e invia" : "Crea lo zip", value: () => name.value.trim() || def, primary: true }],
+    actions: [{ label: "Annulla", value: null }, { label: send ? "Crea e invia" : "Crea solo lo zip", value: () => name.value.trim() || def, primary: true }],
   });
   if (!chosen) return;
   let st;
@@ -215,7 +227,7 @@ async function shareSelected() {
       }
       const skipped = st.skipped.length ? h("p", { class: "small warn" }, `Non letti: ${st.skipped.length} (${st.skipped.slice(0, 3).join("; ")}).`) : null;
       line.textContent = "";
-      if (s.window) { phase = "opening"; d.set("Apro SwissTransfer…", [skipped], [reveal]); sendWindow(); }
+      if (send) { phase = "opening"; d.set("Apro SwissTransfer…", [skipped], [reveal]); sendWindow(); }
       else { phase = "nowindow"; draw(); }
       return;
     }
@@ -225,14 +237,25 @@ async function shareSelected() {
       // logo sopra il titolo, come nella pagina finale di SwissTransfer
       d.box.classList.add("share-done");
       if (!d.box.querySelector(".share-logo")) d.box.prepend(h("img", { class: "share-logo", src: "img/logo-512.png", alt: "", onerror: (e) => e.target.remove() }));
+      // lo zip è già su SwissTransfer: propongo di toglierlo da Download (nel Cestino, recuperabile)
+      const trashed = () => h("p", { class: "muted small" }, "Zip spostato nel Cestino.");
+      const trash = st.trashed ? trashed()
+        : h("button", { class: "btn small ghost share-trash", html: `${icon("trash", 14)} Sposta lo zip nel Cestino · ${fmt.bytes(st.bytes_total)}`,
+          onclick: async (e) => {
+            const b = e.currentTarget;   // sostituisco solo il pulsante: logo e link non rifanno l'animazione
+            b.disabled = true;
+            try { st = await api.post("/api/share/trash"); b.replaceWith(trashed()); } catch (err) { toast(err.message, 5000); b.disabled = false; }
+          } });
       return d.set("Link pronto", [
         h("p", { class: "muted" }, [st.name, fmt.plural(st.total, "elemento", "elementi"), sh.expires_ts ? `scade il ${fmt.dayMonth(sh.expires_ts)}` : null].filter(Boolean).join(" · ")),
         linkBox(st.link || sh.link),
-        h("p", { class: "muted small" }, `Salvato in Impostazioni → Condivisioni${sh.expires_ts ? ", con la scadenza" : ""}.`)],
+        h("p", { class: "muted small" }, `Salvato in Impostazioni → Condivisioni${sh.expires_ts ? ", con la scadenza" : ""}.`), trash],
       [{ label: "Apri il link", onclick: () => window.open(st.link || sh.link, "_blank", "noopener") }, finish]);
     }
     if (phase === "nowindow") {
       stop();
+      if (tooBig) return d.set("Zip pronto", [h("p", { class: "muted" }, `${st.name} (${fmt.bytes(st.bytes_total)}) è nella cartella Download. È più grande di quanto accetta SwissTransfer: usa un altro servizio o dividilo.`)],
+        [finish, { ...reveal, primary: true }]);
       return d.set("Zip pronto", [h("p", { class: "muted" }, `${st.name} (${fmt.bytes(st.bytes_total)}) è nella cartella Download. ${st.window_error ? st.window_error + ". " : ""}“Apri SwissTransfer” lo mostra nel Finder e apre il sito nel browser.`)],
         [reveal, { label: "Apri SwissTransfer", primary: true, onclick: () => { api.post("/api/share/open", { site: true }); d.close(); } }]);
     }
@@ -290,8 +313,10 @@ async function pollStatus() {
     if (finished && j.failed) toast(j.failed, 7000);
     lastVersion = status.version; lastRunning = j.running;
   } catch { status = null; $("#side-status").innerHTML = `<div class="disk off"><i></i>App non raggiungibile</div>`; }
-  pollTimer = setTimeout(pollStatus, status?.job.running ? 1500 : 6000);
+  // a scheda nascosta non chiedo nulla: riparto appena torna visibile, con un controllo subito
+  if (!document.hidden) pollTimer = setTimeout(pollStatus, status?.job.running ? 1500 : 6000);
 }
+document.addEventListener("visibilitychange", () => { if (document.hidden) clearTimeout(pollTimer); else pollStatus(); });
 
 function paintStatus() {
   const s = status, j = s.job, el = $("#side-status");
