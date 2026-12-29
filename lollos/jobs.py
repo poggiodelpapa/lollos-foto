@@ -16,6 +16,7 @@ from typing import Callable
 import numpy as np
 
 from . import config, db, districts, gazetteer, geo, media, ml, ocr, people, scanner, search, tags
+from .i18n import t
 
 
 class Job:
@@ -62,7 +63,7 @@ class Job:
             if self.state["running"]:
                 return False
             self.stop_event.clear()
-            self.state.update(running=True, kind=kind, phase="start", label="Avvio…", done=0, total=0, current="",
+            self.state.update(running=True, kind=kind, phase="start", label=t("Avvio…"), done=0, total=0, current="",
                               started=time.time(), phase_started=time.time(), errors=[], result=None,
                               finished=None, failed=None)
 
@@ -77,7 +78,7 @@ class Job:
                 search.invalidate()
                 with self.lock:
                     self.state.update(running=False, phase=None, result=result, failed=failed,
-                                      finished=time.time(), label="Interrotto" if self.stopped() else "")
+                                      finished=time.time(), label=t("Interrotto") if self.stopped() else "")
 
         self.thread = threading.Thread(target=run, name=f"job-{kind}", daemon=True)
         self.thread.start()
@@ -96,29 +97,30 @@ def run_index(j: Job) -> dict:
     db.init()
     result: dict = {}
     sync_model()
+    geo.relabel()
     online = config.library_online()
     if not online and not pending_vectors():
-        raise RuntimeError(f"Libreria non raggiungibile: {config.library_root()}")
+        raise RuntimeError(t("Libreria non raggiungibile: {root}", root=config.library_root()))
     if online:
-        j.phase("scan", "Cerco i file sul disco…")
+        j.phase("scan", t("Cerco i file sul disco…"))
         result["scan"] = scanner.scan_files(lambda d, t, c: j.progress(d, None, c))
         if j.stopped():
             return result
 
         todo = db.connect().execute("SELECT COUNT(*) c FROM assets WHERE meta_done=0 AND missing=0").fetchone()["c"]
-        j.phase("meta", "Leggo date, luoghi e dati di scatto…", todo)
+        j.phase("meta", t("Leggo date, luoghi e dati di scatto…"), todo)
         scanner.read_metadata(lambda d, t, c: j.progress(d, t, c), j.stopped)
         scanner.rebuild_stacks()
-        j.phase("geo", "Riconosco città e paesi…")
+        j.phase("geo", t("Riconosco città e paesi…"))
         result["geocoded"] = geo.geocode_pending()
         try:
             result["places"] = gazetteer.build()  # quartieri, stazioni, monumenti vicini alle foto
             gn = gazetteer.assign_districts()  # quartiere più vicino (GeoNames), ovunque
-            j.phase("districts", "Scarico i confini dei quartieri da OpenStreetMap…")
+            j.phase("districts", t("Scarico i confini dei quartieri da OpenStreetMap…"))
             # confini veri dove OpenStreetMap li ha; se GeoNames ha appena riassegnato tutto, si riapplicano
             result["districts"] = districts.assign(lambda d, t, c: j.progress(d, t, c), force=bool(gn.get("rebuilt")))
         except Exception as e:  # noqa: BLE001
-            j.error("luoghi", e)
+            j.error(t("luoghi"), e)
         search.invalidate()
         if j.stopped():
             return result
@@ -139,17 +141,17 @@ def run_index(j: Job) -> dict:
     except RuntimeError:
         raise
     except Exception as e:  # noqa: BLE001
-        j.error("testo", e)
+        j.error(t("testo"), e)
     if j.stopped():
         return result
 
-    j.phase("tags", "Assegno le categorie alle foto…")
+    j.phase("tags", t("Assegno le categorie alle foto…"))
     search.invalidate()
     try:
         result["tags"] = tags.retag()
     except Exception as e:  # noqa: BLE001
-        j.error("categorie", e)
-    j.phase("people", "Raggruppo i volti in persone…")
+        j.error(t("categorie"), e)
+    j.phase("people", t("Raggruppo i volti in persone…"))
     result["people"] = people.cluster()
     result["weak_groups"] = people.prune_weak()
     db.kv_set("last_index", str(int(time.time())))
@@ -184,7 +186,7 @@ def embed_from_thumbs(j: Job) -> dict:
     rows = [r["id"] for r in con.execute(f"SELECT id FROM assets WHERE {_VEC_PENDING} ORDER BY taken_ts DESC")]
     if not rows or not ml.available():
         return {"embedded": 0}
-    j.phase("vectors", "Rianalizzo le foto con il modello di ricerca più preciso…", len(rows))
+    j.phase("vectors", t("Rianalizzo le foto con il modello di ricerca più preciso…"), len(rows))
     clip, done = ml.clip(), 0
     clip.prepare_visual(len(rows))
     try:
@@ -198,7 +200,7 @@ def embed_from_thumbs(j: Job) -> dict:
                 con.execute("UPDATE assets SET clip_done=1 WHERE id=?", (aid,))
                 done += 1
             except Exception as e:  # noqa: BLE001
-                j.error(f"foto {aid}", e)
+                j.error(t("foto {id}", id=aid), e)
                 con.execute("UPDATE assets SET clip_done=-1 WHERE id=?", (aid,))
             con.commit()
             if n % 5 == 0:
@@ -231,7 +233,7 @@ def process_media(j: Job) -> dict:
     use_ml = ml.available()
     if not use_ml:  # modelli non ancora scaricati: per ora solo le miniature
         rows = [r for r in rows if r["thumb_done"] == 0]
-    j.phase("media", "Creo miniature e analizzo le foto…", len(rows))
+    j.phase("media", t("Creo miniature e analizzo le foto…"), len(rows))
     if not rows:
         return {"processed": 0}
     clip, faces = (ml.clip(), ml.faces()) if use_ml else (None, None)
@@ -268,7 +270,7 @@ def process_media(j: Job) -> dict:
                 im, digest = fut.result()
             except Exception as e:  # noqa: BLE001
                 if not config.library_online():
-                    raise RuntimeError("Il disco è stato scollegato durante l'indicizzazione") from e
+                    raise RuntimeError(t("Il disco è stato scollegato durante l'indicizzazione")) from e
                 j.error(row["path"], e)
                 stats["errors"] += 1
                 con.execute("UPDATE assets SET thumb_done=-1, error=? WHERE id=?", (str(e)[:300], row["id"]))

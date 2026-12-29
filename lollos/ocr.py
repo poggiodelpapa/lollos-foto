@@ -21,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image
 
-from . import config, db, media
+from . import config, db, i18n, media
 
 OCR_SIDE = 2400      # lato lungo dell'immagine per la prima lettura (veloce)
 FULL_SIDE = 4096     # lato lungo per la seconda lettura a tasselli, solo se nella foto c'è del testo
@@ -95,7 +95,7 @@ def recognize(im: Image.Image, words: list[str] | None = None) -> tuple[str, str
             req.setCustomWords_(words)
         ok, err = handler.performRequests_error_([req], None)
         if not ok:
-            raise RuntimeError(f"riconoscimento del testo non riuscito: {err}")
+            raise RuntimeError(i18n.t("riconoscimento del testo non riuscito: {error}", error=err))
         lines, alts = [], set()
         min_h, min_conf = 1e9, 1.0
         for obs in req.results() or []:
@@ -175,7 +175,7 @@ def process(j) -> dict:
     con = db.connect()
     root = config.library_root()
     rows = con.execute(f"SELECT id, path, kind FROM assets WHERE {_PENDING} ORDER BY taken_ts DESC").fetchall()
-    j.phase("ocr", "Leggo il testo scritto nelle foto…", len(rows))
+    j.phase("ocr", i18n.t("Leggo il testo scritto nelle foto…"), len(rows))
     if not rows:
         return stats
     words = custom_words()
@@ -209,7 +209,7 @@ def process(j) -> dict:
                 stats["read"] += 1
             except Exception as e:  # noqa: BLE001
                 if not config.library_online():
-                    raise RuntimeError("Il disco è stato scollegato durante la lettura del testo") from e
+                    raise RuntimeError(i18n.t("Il disco è stato scollegato durante la lettura del testo")) from e
                 j.error(row["path"], e)
                 stats["errors"] += 1
                 con.execute("UPDATE assets SET ocr_done=-1 WHERE id=?", (row["id"],))

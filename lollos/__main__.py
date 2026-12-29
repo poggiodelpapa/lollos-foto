@@ -7,6 +7,7 @@ import time
 import webbrowser
 
 from . import config, db, jobs, ml
+from .i18n import t
 
 
 def main() -> None:
@@ -15,7 +16,7 @@ def main() -> None:
     db.init()
     if cmd == "setup":
         ml.download_all()
-        print("Modelli pronti.")
+        print(t("Modelli pronti."))
     elif cmd == "index":
         jobs.start_index()
         while jobs.job.state["running"]:
@@ -32,17 +33,17 @@ def main() -> None:
         url = f"http://127.0.0.1:{port}"
         with socket.socket() as s:
             if s.connect_ex(("127.0.0.1", port)) == 0:  # già avviata: apro solo il browser
-                print(f"{config.APP_NAME} è già in esecuzione → {url}")
+                print(t("{app} è già in esecuzione → {url}", app=config.APP_NAME, url=url))
                 webbrowser.open(url)
                 return
         if ml.missing_files():
-            print("Scarico i modelli per ricerca e volti (solo la prima volta)…")
+            print(t("Scarico i modelli per ricerca e volti (solo la prima volta)…"))
 
             def download():
                 try:
                     ml.download_all()
                 except Exception as e:  # noqa: BLE001  (al prossimo avvio si riprova: i file a metà non restano)
-                    print(f"Modelli non scaricati: {e}")
+                    print(t("Modelli non scaricati: {error}", error=e))
             threading.Thread(target=download, daemon=True).start()
         if "--no-browser" not in sys.argv:
             threading.Timer(1.2, lambda: webbrowser.open(url)).start()
@@ -51,7 +52,7 @@ def main() -> None:
         import signal
         freed = config.clear_session_cache()  # se l'ultima volta l'app è stata chiusa di colpo
         if freed:
-            print(f"Cache dei video svuotata ({freed / 1e9:.1f} GB)")
+            print(t("Cache dei video svuotata ({size} GB)", size=f"{freed / 1e9:.1f}"))
         atexit.register(config.clear_session_cache)
 
         def on_close(*_):  # chiusura della finestra del Terminale: niente Ctrl+C, arriva SIGHUP
@@ -65,7 +66,7 @@ def main() -> None:
                     pass
                 on_close()
             threading.Thread(target=follow_app, daemon=True).start()
-        print(f"{config.APP_NAME} → {url}   (Ctrl+C o chiudi questa finestra per uscire)")
+        print(t("{app} → {url}   (Ctrl+C o chiudi questa finestra per uscire)", app=config.APP_NAME, url=url))
         uvicorn.run("lollos.server:app", host="127.0.0.1", port=port, log_level="warning")
 
 

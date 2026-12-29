@@ -11,19 +11,20 @@ import re
 
 import numpy as np
 
-from . import config, dates, db, gazetteer, maps, ml, ocr, search, tags, vocab
+from . import config, dates, db, gazetteer, geo, i18n, maps, ml, ocr, search, tags, vocab
 from .gazetteer import norm
 
-MONTHS = {m: i + 1 for i, m in enumerate(
-    ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre",
-     "ottobre", "novembre", "dicembre"])}
-MONTH_LABEL = {v: k for k, v in MONTHS.items()}
-KIND_WORDS = {"video": ("kind", "video", "Video"), "filmato": ("kind", "video", "Video"),
-              "filmati": ("kind", "video", "Video"), "screenshot": ("subtype", "screenshot", "Screenshot"),
-              "preferiti": ("favorite", 1, "Preferiti"), "preferite": ("favorite", 1, "Preferiti")}
-FILLER = {"a", "ad", "al", "alla", "allo", "ai", "agli", "alle", "di", "da", "del", "della", "dello", "dei",
+_VIDEO, _SCREEN, _FAV = ("kind", "video", "Video"), ("subtype", "screenshot", "Screenshot"), ("favorite", 1, "Preferiti")
+KIND_WORDS = {
+    "it": {"video": _VIDEO, "filmato": _VIDEO, "filmati": _VIDEO, "screenshot": _SCREEN, "preferiti": _FAV, "preferite": _FAV},
+    "en": {"video": _VIDEO, "videos": _VIDEO, "screenshot": _SCREEN, "screenshots": _SCREEN, "favourites": _FAV,
+           "favorites": _FAV, "favourite": _FAV, "favorite": _FAV}}
+# parole che da sole non dicono cosa cercare
+FILLERS = {"it": {"a", "ad", "al", "alla", "allo", "ai", "agli", "alle", "di", "da", "del", "della", "dello", "dei",
           "degli", "delle", "in", "nel", "nella", "nello", "nei", "con", "e", "ed", "il", "lo", "la", "i",
-          "gli", "le", "un", "uno", "una", "su", "sul", "sulla", "per", "foto", "fotografie", "immagini"}
+          "gli", "le", "un", "uno", "una", "su", "sul", "sulla", "per", "foto", "fotografie", "immagini"},
+          "en": {"a", "an", "the", "in", "at", "on", "of", "from", "to", "by", "with", "and", "for", "near", "my", "me", "some",
+                 "photo", "photos", "picture", "pictures", "pic", "pics", "image", "images"}}
 # Parole comuni che compaiono in tanti nomi di luogo: da sole non bastano a dire "è un luogo".
 GENERIC = {"mare", "lago", "monte", "monti", "montagna", "spiaggia", "chiesa", "stazione", "piazza", "museo",
            "parco", "ponte", "torre", "castello", "porto", "fiume", "isola", "giardino", "teatro", "stadio",
@@ -33,17 +34,35 @@ GENERIC = {"mare", "lago", "monte", "monti", "montagna", "spiaggia", "chiesa", "
            "hotel", "via", "viale", "corso", "san", "santa", "santo", "sant", "citta", "paese", "terme",
            "biblioteca", "galleria", "cappella", "convento", "liceo", "istituto", "sole", "neve", "cielo",
            "notte", "strada", "treno", "campo", "vecchio", "nuovo", "grande", "piccolo", "alto", "rosso"}
+# in inglese si aggiungono: i nomi di luogo restano in italiano anche lì ("Piazza Navona")
+GENERIC_EN = {"sea", "lake", "mount", "mountain", "mountains", "beach", "church", "station", "square", "museum", "park", "bridge",
+              "tower", "castle", "harbour", "harbor", "port", "river", "island", "garden", "gardens", "theatre", "theater",
+              "stadium", "market", "school", "university", "cemetery", "temple", "palace", "fountain", "arch", "gate",
+              "cathedral", "sanctuary", "abbey", "monastery", "airport", "subway", "cave", "waterfall", "wood", "woods",
+              "valley", "hill", "village", "center", "centre", "house", "street", "road", "avenue", "saint", "st", "city",
+              "town", "country", "library", "gallery", "chapel", "institute", "sun", "snow", "sky", "night", "train", "field",
+              "old", "new", "big", "small", "high", "red"}
+
+
+def _filler() -> set[str]:
+    return FILLERS[i18n.lang()]
+
+
+def _generic() -> set[str]:
+    return GENERIC | GENERIC_EN if i18n.lang() == "en" else GENERIC
 
 
 def _place_names() -> dict[str, list[tuple[str, str, str]]]:
-    """nome normalizzato -> [(colonna, valore, paese)] per città, regioni e paesi presenti in libreria."""
+    """nome normalizzato -> [(colonna, valore, paese)] per città, regioni e paesi presenti in libreria, con il nome
+    che hanno nella lingua dell'app o nell'altra ("rome" e "roma")."""
     out: dict[str, list] = {}
     con = db.connect()
     for col in ("city", "admin", "country"):
         for r in con.execute(f"SELECT DISTINCT {col} v, country FROM assets WHERE {db.VISIBLE} AND {col} IS NOT NULL AND {col} != ''"):
-            out.setdefault(norm(r["v"]), [])
-            if not any(x[0] == col and x[1] == r["v"] for x in out[norm(r["v"])]):
-                out[norm(r["v"])].append((col, r["v"], r["country"]))
+            for name in (r["v"], *geo.other_names(r["v"])):
+                opts = out.setdefault(norm(name), [])
+                if not any(x[0] == col and x[1] == r["v"] for x in opts):
+                    opts.append((col, r["v"], r["country"]))
     return out
 
 
@@ -57,12 +76,13 @@ def parse(q: str) -> dict:
     tokens = norm(q).split()
     used = [False] * len(tokens)
     filters: list[dict] = [sp.as_filter() for sp in spans]
+    kinds, filler, generic = KIND_WORDS[i18n.lang()], _filler(), _generic()
     named: list[str] = []   # parole che sono nomi propri (persone, luoghi): si cercano anche come testo scritto
 
     for i, t in enumerate(tokens):
-        if t in KIND_WORDS:
-            col, val, label = KIND_WORDS[t]
-            filters.append({"type": col, "value": val, "label": label})
+        if t in kinds:
+            col, val, label = kinds[t]
+            filters.append({"type": col, "value": val, "label": i18n.t(label)})
             used[i] = True
 
     # persone: nome completo, oppure il solo primo nome
@@ -98,17 +118,17 @@ def parse(q: str) -> dict:
                 named += tokens[i:i + n]
 
     rest = [t for t, u in zip(tokens, used) if not u]
-    while rest and rest[0] in FILLER:   # "tramonto a [bracciano]" -> "tramonto"
+    while rest and rest[0] in filler:   # "tramonto a [bracciano]" -> "tramonto"
         rest.pop(0)
-    while rest and rest[-1] in FILLER:
+    while rest and rest[-1] in filler:
         rest.pop()
-    content = [t for t in rest if t not in FILLER]
+    content = [t for t in rest if t not in filler]
     # una "cosa" del dizionario (gatti, pizza, tramonti…), se è tutto ciò che resta da cercare
     thing = None
-    key = vocab.WORDS.get(" ".join(rest)) or vocab.WORDS.get(" ".join(content))
+    key = vocab.find(" ".join(rest)) or vocab.find(" ".join(content))
     if key:
-        thing = {"type": "thing", "value": key, "label": vocab.BY_KEY[key]["label"]}
-    distinctive = [t for t in content if t not in GENERIC and len(t) >= 3 and not t.isdigit()]
+        thing = {"type": "thing", "value": key, "label": vocab.describe(key)["label"]}
+    distinctive = [t for t in content if t not in generic and len(t) >= 3 and not t.isdigit()]
     return {"filters": filters, "text": " ".join(rest if content else []), "content": content,
             "distinctive": distinctive, "thing": thing, "named": named}
 
@@ -168,7 +188,7 @@ def _online_places(text: str, filters: list[dict], allowed: set[int] | None, ski
                                         " GROUP BY cc ORDER BY c DESC LIMIT 20")]
     city = next((f["label"] for f in filters if f["type"] in ("city", "admin")), "")
     ids, plat, plon = gazetteer.photo_points()
-    want = [t for t in norm(text).split() if t not in FILLER]
+    want = [t for t in norm(text).split() if t not in _filler()]
     seen = {norm(x) for x in skip}
 
     def label_for(p: dict) -> str | None:
@@ -184,7 +204,7 @@ def _online_places(text: str, filters: list[dict], allowed: set[int] | None, ski
         try:
             found = maps.lookup(query, ccs)
         except Exception as e:  # noqa: BLE001  (senza internet si resta sulla ricerca locale)
-            print("ricerca luoghi online non riuscita:", e)
+            print(i18n.t("ricerca luoghi online non riuscita: {error}", error=e))
             return []
         out: list[dict] = []
         for p in found:
@@ -252,6 +272,7 @@ def run(q: str, content_only: bool = False) -> dict:
     filters, text = parsed["filters"], parsed["text"]
     thing = parsed.get("thing")
     allowed = _filtered_ids(filters)
+    t_, generic = i18n.t, _generic()
     tabs: list[dict] = []
     default = None
 
@@ -259,7 +280,7 @@ def run(q: str, content_only: bool = False) -> dict:
     if not looks_like_file:
         only_filters = allowed is not None and not parsed["content"]
         if only_filters:
-            tabs.append({"key": "filter", "label": "Tutte", "ids": _by_date(allowed), "grouped": True})
+            tabs.append({"key": "filter", "label": t_("Tutte"), "ids": _by_date(allowed), "grouped": True})
         elif not content_only:
             if thing:
                 tags.ensure()
@@ -271,7 +292,7 @@ def run(q: str, content_only: bool = False) -> dict:
                 else:
                     thing["empty"] = True  # categoria nota, ma nessuna foto riconosciuta con certezza
             pois = []
-            if parsed["distinctive"] and len(parsed["distinctive"]) == len([t for t in parsed["content"] if t not in GENERIC]):
+            if parsed["distinctive"] and len(parsed["distinctive"]) == len([t for t in parsed["content"] if t not in generic]):
                 # prima il nome intero ("san pietro"), poi solo le parole che lo distinguono ("stazione tiburtina")
                 pois = gazetteer.find(parsed["content"]) or gazetteer.find(parsed["distinctive"])
             elif parsed["content"]:
@@ -291,7 +312,7 @@ def run(q: str, content_only: bool = False) -> dict:
                     c, d = _main_place(near)
                     if p["kind"] == "quartiere" and not (d or "").endswith(p["label"]):
                         d = p["label"]   # il quartiere cercato è lui ("Roma – Rione Trastevere")
-                    tabs.append({"key": f"poi{p['id']}", "label": p["label"], "kind": p["kind"], "poi": p["id"],
+                    tabs.append({"key": f"poi{p['id']}", "label": p["label"], "kind": p["kind"], "kind_label": p["kind_label"], "poi": p["id"],
                                  "city": c, "district": d,
                                  "ids": _by_date(near), "grouped": True, "lat": p["lat"], "lon": p["lon"]})
         # luoghi omonimi (il Rione Prati a Roma e il paese di Prati): si distinguono con la città
@@ -306,7 +327,7 @@ def run(q: str, content_only: bool = False) -> dict:
             words = parsed["content"] or (parsed.get("named") if len(filters) == 1 else [])
             found, fuzzy = ocr.find(words, allowed if parsed["content"] else None) if words else ([], [])
             if found:
-                text_tab = {"key": "text", "label": "Testo nelle foto", "ids": found, "grouped": True, "fuzzy": fuzzy}
+                text_tab = {"key": "text", "label": t_("Testo nelle foto"), "ids": found, "grouped": True, "fuzzy": fuzzy}
         cids, conf = _content(text, allowed) if text and not only_filters else ([], 0.0)
         # nomi che l'app non conosce ("Garibaldi", "via Toledo"): li chiedo al servizio di mappe
         online: list[dict] = []
@@ -314,14 +335,14 @@ def run(q: str, content_only: bool = False) -> dict:
                 and config.load().get("maps_online", True)):
             online = _online_places(text, filters, allowed, [f["label"] for f in filters], parsed["distinctive"])
         # se il modello visivo è molto sicuro ("bicicletta"), l'aspetto viene prima di un luogo omonimo
-        visual_first = conf >= 0.6 and not any(t in GENERIC for t in parsed["content"])
+        visual_first = conf >= 0.6 and not any(t in generic for t in parsed["content"])
         if not visual_first:
             tabs += online
         # un nome comune del dizionario ("cane", "pizza") cerca prima l'aspetto; un nome proprio prima la scritta
         if text_tab and not thing:
             tabs.append(text_tab)
         if cids:
-            tabs.append({"key": "content", "label": "Simili per contenuto" if len(tabs) else "Per contenuto",
+            tabs.append({"key": "content", "label": t_("Simili per contenuto") if len(tabs) else t_("Per contenuto"),
                          "ids": cids, "grouped": False, "confidence": round(conf, 3)})
         if visual_first:
             tabs += online
@@ -335,7 +356,7 @@ def run(q: str, content_only: bool = False) -> dict:
             f"SELECT id FROM assets WHERE {db.VISIBLE} AND stack_primary=1 AND (name LIKE ? OR folder LIKE ?)"
             " ORDER BY taken_ts DESC LIMIT 500", (like, like))]
         if named:
-            tabs.append({"key": "names", "label": "Nomi di file e cartelle", "ids": named, "grouped": True})
+            tabs.append({"key": "names", "label": t_("Nomi di file e cartelle"), "ids": named, "grouped": True})
 
     # suggerimenti: persone e luoghi il cui nome contiene il testo (anche solo in parte)
     nq = norm(q)

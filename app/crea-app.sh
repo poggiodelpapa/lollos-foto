@@ -46,15 +46,28 @@ metti CFBundlePackageType string "APPL"
 metti CFBundleShortVersionString string "1.0"
 metti CFBundleVersion string "1"
 metti CFBundleInfoDictionaryVersion string "6.0"
-metti CFBundleDevelopmentRegion string "it"
+metti CFBundleDevelopmentRegion string "en"
+metti CFBundleLocalizations json '["en", "it"]'
 metti LSMinimumSystemVersion string "12.3"
 metti LSApplicationCategoryType string "public.app-category.photography"
 metti NSHighResolutionCapable bool true
 metti NSAppTransportSecurity json '{"NSAllowsLocalNetworking": true}'
-metti NSDocumentsFolderUsageDescription string "Il programma e le miniature stanno in una cartella dentro Documenti."
-metti NSDownloadsFolderUsageDescription string "In Download vengono salvate le copie modificate e gli zip da condividere."
-metti NSRemovableVolumesUsageDescription string "Le foto e i video originali sono sull'hard disk esterno."
 metti LollosProgetto string "$PROGETTO"
+# le frasi con cui macOS chiede i permessi, nelle due lingue (nell'Info.plist servono comunque: qui in inglese)
+permessi() {  # lingua, Documenti, Download, disco esterno
+  local f="$APP/Contents/Resources/$1.lproj/InfoPlist.strings"; mkdir -p "${f:h}"
+  print -r -- "NSDocumentsFolderUsageDescription = \"$2\";" > "$f"
+  print -r -- "NSDownloadsFolderUsageDescription = \"$3\";" >> "$f"
+  print -r -- "NSRemovableVolumesUsageDescription = \"$4\";" >> "$f"
+  [ "$1" = en ] || return 0
+  metti NSDocumentsFolderUsageDescription string "$2"
+  metti NSDownloadsFolderUsageDescription string "$3"
+  metti NSRemovableVolumesUsageDescription string "$4"
+}
+permessi it "Il programma e le miniature stanno in una cartella dentro Documenti." \
+  "In Download vengono salvate le copie modificate e gli zip da condividere." "Le foto e i video originali sono sull'hard disk esterno."
+permessi en "The program and the thumbnails are in a folder inside Documents." \
+  "Edited copies and zips to share are saved in Downloads." "The original photos and videos are on the external drive."
 
 clang -O2 -fobjc-arc -Wall -mmacosx-version-min=12.3 -framework Cocoa -framework WebKit ${=LOLLOS_CFLAGS} \
       -o "$APP/Contents/MacOS/Lollos Foto" "$PROGETTO/app/avviatore.m"
@@ -64,4 +77,4 @@ mkdir -p "$(dirname "$DEST")"
 [ -d "$DEST" ] && rm -rf "$DEST"
 ditto "$APP" "$DEST"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$DEST"
-echo "Creata: $DEST"
+echo "→ $DEST"

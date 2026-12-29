@@ -1,6 +1,6 @@
 // Player del visualizzatore: video con i comandi di Lollos al posto di quelli del browser.
 // Quelli di WebKit (l'app macOS) mettono schermo intero e volume in alto, proprio sopra i pulsanti del visualizzatore.
-import { h, $, fmt, icon } from "./core.js";
+import { h, $, fmt, icon, tr } from "./core.js";
 
 // volume e muto valgono per tutti i video e restano da una volta all'altra
 const sound = { volume: 1, muted: false };
@@ -36,11 +36,11 @@ export function openPlayer({ src, poster = null, loop = false, bar = true, onTap
     const range = (cls, label, fn) => h("input", { type: "range", class: cls, min: 0, max: 1, step: cls === "v-vol" ? 0.05 : "any", value: 0, "aria-label": label, oninput: (e) => fn(+e.target.value) });
     const set = (b, name, title) => { if (b.dataset.icon !== name) { b.dataset.icon = name; b.title = title; b.innerHTML = icon(name, 20); } };
     const fill = (r, k) => r.style.setProperty("--p", k || 0);
-    const play = btn("Riproduci o metti in pausa", toggle), now = h("span", { class: "v-time" }), end = h("span", { class: "v-time" });
-    const line = range("v-seek", "Posizione nel video", (t) => { seek(t); paint(); });
-    const vol = btn("Attiva o disattiva l'audio", mute);
-    const level = range("v-vol", "Volume", (x) => { video.volume = x; video.muted = !x; });
-    const full = btn("Schermo intero", onFullscreen);
+    const play = btn(tr("Riproduci o metti in pausa"), toggle), now = h("span", { class: "v-time" }), end = h("span", { class: "v-time" });
+    const line = range("v-seek", tr("Posizione nel video"), (t) => { seek(t); paint(); });
+    const vol = btn(tr("Attiva o disattiva l'audio"), mute);
+    const level = range("v-vol", tr("Volume"), (x) => { video.volume = x; video.muted = !x; });
+    const full = btn(tr("Schermo intero"), onFullscreen);
     const box = h("div", { class: "v-bar" }, play, now, line, end, vol, level, full);
     // usato un cursore col mouse, la tastiera torna al visualizzatore: le frecce cambiano foto, Spazio fa pausa
     box.addEventListener("pointerdown", (e) => { if (e.target.type === "range") addEventListener("pointerup", () => e.target.blur(), { once: true }); });
@@ -54,9 +54,9 @@ export function openPlayer({ src, poster = null, loop = false, bar = true, onTap
     };
     const paintButtons = () => {
       const silent = video.muted || !video.volume, wide = !!document.fullscreenElement;
-      set(play, video.paused ? "play" : "pause", video.paused ? "Riproduci (Spazio)" : "Pausa (Spazio)");
-      set(vol, silent ? "mute" : "volume", silent ? "Attiva l'audio (M)" : "Disattiva l'audio (M)");
-      set(full, wide ? "shrink" : "expand", wide ? "Esci dallo schermo intero (Esc)" : "Schermo intero (doppio clic)");
+      set(play, video.paused ? "play" : "pause", video.paused ? tr("Riproduci (Spazio)") : tr("Pausa (Spazio)"));
+      set(vol, silent ? "mute" : "volume", silent ? tr("Attiva l'audio (M)") : tr("Disattiva l'audio (M)"));
+      set(full, wide ? "shrink" : "expand", wide ? tr("Esci dallo schermo intero (Esc)") : tr("Schermo intero (doppio clic)"));
       level.value = silent ? 0 : video.volume; fill(level, +level.value);
     };
     on("play pause ended volumechange loadedmetadata", paintButtons);

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
-from . import cache, config
+from . import cache, config, i18n
 
 Image.MAX_IMAGE_PIXELS = 400_000_000  # panorami grandi
 BASE_SIDE = 1600   # lato lungo dell'immagine di lavoro (miniatura, volti, ricerca)
@@ -100,16 +100,16 @@ def _raw_to_jpeg(path: Path, max_side: int) -> Path:
                                 str(path), "--out", str(out)], capture_output=True, timeout=TOOL_TIMEOUT * 2)
         except subprocess.TimeoutExpired:
             out.unlink(missing_ok=True)
-            raise RuntimeError("sips non riesce a sviluppare il RAW") from None
+            raise RuntimeError(i18n.t("sips non riesce a sviluppare il RAW")) from None
         if r.returncode == 0 and out.exists() and out.stat().st_size > 0:
             return out
-    raise RuntimeError("impossibile leggere il RAW")
+    raise RuntimeError(i18n.t("impossibile leggere il RAW"))
 
 
 def _video_frame(path: Path, max_side: int, duration: float | None) -> Path:
     ffmpeg = config.tool("ffmpeg")
     if not ffmpeg:
-        raise RuntimeError("ffmpeg non trovato (brew install ffmpeg)")
+        raise RuntimeError(i18n.t("ffmpeg non trovato (brew install ffmpeg)"))
     out = _tmp("jpg")
     t = 0.0 if not duration else min(1.0, duration / 3)
     err = ""
@@ -120,13 +120,13 @@ def _video_frame(path: Path, max_side: int, duration: float | None) -> Path:
                  "-vf", f"scale='min({max_side},iw)':'min({max_side},ih)':force_original_aspect_ratio=decrease",
                  "-q:v", "3", str(out)], capture_output=True, timeout=TOOL_TIMEOUT)
         except subprocess.TimeoutExpired:
-            err = f"ffmpeg non ha risposto in {TOOL_TIMEOUT} s"
+            err = i18n.t("ffmpeg non ha risposto in {n} s", n=TOOL_TIMEOUT)
             continue
         if r.returncode == 0 and out.exists() and out.stat().st_size > 0:
             return out
         err = r.stderr.decode("utf-8", "replace")[-200:]
     out.unlink(missing_ok=True)
-    raise RuntimeError("impossibile estrarre un fotogramma: " + err)
+    raise RuntimeError(i18n.t("impossibile estrarre un fotogramma: {error}", error=err))
 
 
 def load_base(path: Path, kind: str, duration: float | None = None, max_side: int = BASE_SIDE,

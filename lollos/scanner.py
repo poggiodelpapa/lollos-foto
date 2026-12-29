@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Callable, Iterable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from . import config, db
+from . import config, db, i18n
 
 Progress = Callable[[int, int, str], None]
 
@@ -41,7 +41,7 @@ class ExifTool:
     def __init__(self) -> None:
         self.exe = config.tool("exiftool")
         if not self.exe:
-            raise RuntimeError("exiftool non trovato (installalo con: brew install exiftool)")
+            raise RuntimeError(i18n.t("exiftool non trovato (installalo con: brew install exiftool)"))
         self.skipped: list[str] = []   # file saltati perché exiftool si bloccava
         self._start()
 
@@ -66,7 +66,7 @@ class ExifTool:
             self.p.stdin.write(("\n".join(args) + "\n-execute\n").encode("utf-8"))
             self.p.stdin.flush()
         except OSError as e:
-            raise RuntimeError("exiftool si è chiuso inaspettatamente") from e
+            raise RuntimeError(i18n.t("exiftool si è chiuso inaspettatamente")) from e
         fd = self.p.stdout.fileno()
         deadline = time.monotonic() + timeout
         out = bytearray()
@@ -76,7 +76,7 @@ class ExifTool:
                 raise TimeoutError
             chunk = os.read(fd, 1 << 16)
             if not chunk:
-                raise RuntimeError("exiftool si è chiuso inaspettatamente")
+                raise RuntimeError(i18n.t("exiftool si è chiuso inaspettatamente"))
             out += chunk
         return bytes(out[:-len(self._READY)])
 
@@ -93,7 +93,7 @@ class ExifTool:
             self._restart()
             if len(paths) == 1:
                 self.skipped.append(paths[0])
-                print(f"exiftool non riesce a leggere {paths[0]}: lo salto", file=sys.stderr, flush=True)
+                print(i18n.t("exiftool non riesce a leggere {path}: lo salto", path=paths[0]), file=sys.stderr, flush=True)
                 return {}
             found: dict[str, dict] = {}
             for p in paths:          # isolo il file che blocca
@@ -219,8 +219,8 @@ def to_ts(dt: datetime) -> int:
 _STEM = re.compile(r"^(?P<base>.*?)(?P<tags>(?:\.[A-Z][A-Z_]*(?:-\d+)?)*)(?P<ver>~\d+)?$")
 
 
-def version_labels(rows: list) -> list[str]:
-    """Nomi chiari per le versioni di uno stesso scatto, dalle convenzioni dei nomi di file:
+def version_labels(rows: list) -> list[tuple[int, str]]:
+    """Ordine (originale, poi effetti e modifiche, il RAW per ultimo) e nome di ogni versione. Nomi chiari per le versioni di uno stesso scatto, dalle convenzioni dei nomi di file:
     "Originale", "Modificata" (copie ~2, ~3 di Google Foto), "RAW", "Lunga esposizione" / "Senza effetto"
     (COVER/ORIGINAL del Pixel). Se due versioni avrebbero lo stesso nome si aggiunge il formato (PNG, JPG)."""
     out = []
@@ -230,24 +230,24 @@ def version_labels(rows: list) -> list[str]:
         tags = (m.group("tags") if m else "").upper()
         ver = m.group("ver") if m else None
         if ext.lower() in config.RAW_EXT:
-            lab = "RAW"
+            lab, order = "RAW", 4
         elif ver:
             n = int(ver[1:])
-            lab = "Modificata" if n <= 2 else f"Modificata {n - 1}"
+            lab, order = i18n.t("Modificata") + (f" {n - 1}" if n > 2 else ""), 3
         elif "COVER" in tags and "LONG_EXPOSURE" in tags:
-            lab = "Lunga esposizione"
+            lab, order = i18n.t("Lunga esposizione"), 1
         elif "ORIGINAL" in tags and "LONG_EXPOSURE" in tags:
-            lab = "Senza effetto"
+            lab, order = i18n.t("Senza effetto"), 2
         else:
-            lab = "Originale"
-        out.append(lab)
-    for lab in set(out):
-        same = [i for i, x in enumerate(out) if x == lab]
+            lab, order = i18n.t("Originale"), 0
+        out.append((order, lab))
+    for order, lab in set(out):
+        same = [i for i, x in enumerate(out) if x[1] == lab]
         if len(same) > 1:
             for k, i in enumerate(same):
                 ext = rows[i]["name"].rpartition(".")[2].upper()
                 exts = {rows[j]["name"].rpartition(".")[2].upper() for j in same}
-                out[i] = f"{lab} · {ext}" if len(exts) == len(same) else f"{lab} {k + 1}"
+                out[i] = (order, f"{lab} · {ext}" if len(exts) == len(same) else f"{lab} {k + 1}")
     return out
 
 
@@ -335,7 +335,7 @@ def scan_files(progress: Progress | None = None) -> dict:
     """Allinea la tabella assets ai file presenti sul disco."""
     root = config.library_root()
     if not config.library_online():
-        raise RuntimeError(f"Libreria non raggiungibile: {root}")
+        raise RuntimeError(i18n.t("Libreria non raggiungibile: {root}", root=root))
     con = db.connect()
     purged = purge_excluded()
     excluded = config.excluded_dirs()

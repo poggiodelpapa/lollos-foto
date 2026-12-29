@@ -4,6 +4,8 @@
 Ogni data trovata diventa un intervallo di giorni (inizio e fine compresi), eventualmente "ogni anno"
 quando l'anno non è indicato ("27 marzo", "natale", "estate"). Il testo riconosciuto viene tolto dalla
 ricerca, così non finisce cercato come contenuto o come testo scritto.
+
+Le espressioni sono scritte a parte per ogni lingua (_italian, _english): vale quella dell'app.
 """
 from __future__ import annotations
 
@@ -11,6 +13,8 @@ import calendar
 import datetime as dt
 import re
 import unicodedata
+
+from . import i18n
 
 MONTHS = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre",
           "ottobre", "novembre", "dicembre"]
@@ -20,6 +24,11 @@ MONTH_WORDS.update({"sett": 9, "january": 1, "february": 2, "march": 3, "april":
                     "august": 8, "september": 9, "october": 10, "november": 11, "december": 12})
 MONTH_WORDS.pop("mag", None)  # "mag" è anche un'abbreviazione comune di altro; "maggio" resta
 MONTH_WORDS["mag"] = 5
+
+MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+             "November", "December"]
+MONTH_WORDS_EN = {w: i + 1 for i, m in enumerate(MONTHS_EN) for w in (m.lower(), m[:3].lower())} | {"sept": 9}
+_ME = "|".join(sorted(MONTH_WORDS_EN, key=len, reverse=True))
 
 _M = "|".join(sorted(MONTH_WORDS, key=len, reverse=True))
 _Y = r"(?:19[89]\d|20\d\d)"
@@ -49,11 +58,14 @@ def _easter(y: int) -> dt.date:
 
 
 def _fmt(d: dt.date) -> str:
+    if i18n.lang() == "en":
+        m = MONTHS_EN[d.month - 1]
+        return f"{m} {d.day}, {d.year}" if i18n.month_first() else f"{d.day} {m} {d.year}"
     return f"{d.day} {MONTHS[d.month - 1]} {d.year}"
 
 
 STREETS = {"via", "viale", "piazza", "piazzale", "corso", "largo", "vicolo", "lungotevere", "ponte", "stazione",
-           "rue", "strasse", "avenue"}
+           "rue", "strasse", "avenue", "street", "road", "square"}
 
 
 class Span:
@@ -96,6 +108,7 @@ def _year(y: int) -> Span:
 
 
 def _y2(s: str | None) -> int | None:
+    """Anno scritto con due o quattro cifre: "24", "'24", "2024"."""
     s = (s or "").lstrip("'")
     if not s:
         return None
@@ -115,6 +128,15 @@ FIXED = {  # feste a data fissa: (mese, giorno) di inizio e fine
     "25 aprile": ((4, 25), (4, 25)), "primo maggio": ((5, 1), (5, 1)), "ognissanti": ((11, 1), (11, 1)),
     "vacanze di natale": ((12, 22), (1, 7)),
 }
+SEASONS_EN = {"spring": SEASONS["primavera"], "summer": SEASONS["estate"], "autumn": SEASONS["autunno"],
+              "fall": SEASONS["autunno"], "winter": SEASONS["inverno"]}
+FIXED_EN = {
+    "christmas": ((12, 24), (12, 26)), "christmas eve": ((12, 24), (12, 24)), "christmas day": ((12, 25), (12, 25)),
+    "boxing day": ((12, 26), (12, 26)), "christmas holidays": ((12, 22), (1, 7)), "new year": ((12, 31), (1, 1)),
+    "new year's eve": ((12, 31), (12, 31)), "new year's day": ((1, 1), (1, 1)), "halloween": ((10, 31), (10, 31)),
+    "valentine's day": ((2, 14), (2, 14)), "st patrick's day": ((3, 17), (3, 17)), "epiphany": ((1, 6), (1, 6)),
+    "may day": ((5, 1), (5, 1)), "all saints' day": ((11, 1), (11, 1)),
+}
 
 
 def _span_md(name: str, y: int | None, a: tuple[int, int], b: tuple[int, int]) -> Span:
@@ -124,114 +146,192 @@ def _span_md(name: str, y: int | None, a: tuple[int, int], b: tuple[int, int]) -
     if a <= b:
         return Span((y, *a), (y, *b), label)
     # a cavallo d'anno: "inverno 2024" va da dicembre 2024 a marzo 2025; "capodanno 2025" è la notte 31/12/2024
-    if name == "capodanno":
+    if name in ("capodanno", "new year"):
         return Span((y - 1, *a), (y, *b), label)
     return Span((y, *a), (y + 1, *b), label)
 
 
-def parse(q: str, today: dt.date | None = None) -> tuple[list[Span], str]:
-    """Date trovate nel testo e testo rimanente."""
-    today = today or dt.date.today()
-    s = " " + _strip(q) + " "
-    found: list[Span] = []
+class _Text:
+    """Il testo cercato, da cui le espressioni trovate vengono tolte man mano."""
 
-    def take(pattern: str, make) -> None:
-        nonlocal s
-        while True:
-            m = re.search(pattern, s)
-            if not m:
-                return
-            before = s[:m.start()].split()
+    def __init__(self, q: str) -> None:
+        self.s = " " + " ".join(_strip(q).replace("\u2019", "'").split()) + " "
+        self.found: list[Span] = []
+
+    def take(self, pattern: str, make) -> None:
+        while m := re.search(pattern, self.s):
+            before = self.s[:m.start()].split()
             span = None if before and before[-1] in STREETS else make(m)  # "via 20 settembre" è un indirizzo
             if span is None:
                 # non è una data: resta nel testo, segnato perché nessuna espressione lo ritrovi (sarebbe un ciclo senza fine)
-                s = s[:m.start()] + " \x00" + m.group(0).strip().replace(" ", "\x00") + " " + s[m.end():]
+                self.s = self.s[:m.start()] + " \x00" + m.group(0).strip().replace(" ", "\x00") + " " + self.s[m.end():]
                 continue
-            found.append(span)
-            s = s[:m.start()] + " " + s[m.end():]
+            self.found.append(span)
+            self.s = self.s[:m.start()] + " " + self.s[m.end():]
+
+    def relative(self, words: dict[str, tuple[dt.date, dt.date]], article: str) -> None:
+        """Espressioni relative a oggi: "ieri", "mese scorso"…"""
+        for word, (a, b) in sorted(words.items(), key=lambda kv: -len(kv[0])):
+            label = word.capitalize() if a == b else f"{word.capitalize()} ({_fmt(a)} – {_fmt(b)})"
+            self.take(rf" (?:{article})?{re.escape(word)}(?= )", lambda m, a=a, b=b, label=label: Span(
+                (a.year, a.month, a.day), (b.year, b.month, b.day), label))
+
+
+def _range(a: tuple[int, int], b: tuple[int, int], y: int | None, label: str) -> Span | None:
+    """Da (mese, giorno) a (mese, giorno); senza anno vale per tutti gli anni."""
+    try:
+        if y is None:
+            dt.date(2000, *a), dt.date(2000, *b)
+            return Span((None, *a), (None, *b), label, every_year=True)
+        y1 = y - 1 if a > b else y
+        dt.date(y1, *a), dt.date(y, *b)
+        return Span((y1, *a), (y, *b), label)
+    except ValueError:
+        return None
+
+
+def _months(a: int, b: int, y: int | None, label: str) -> Span:
+    return _range((a, 1), (b, _last_day(y or 2001, b) if y or b != 2 else 29), y, label)
+
+
+def _easter_span(y: int, label: str) -> Span:
+    a, b = _easter(y), _easter(y) + dt.timedelta(1)
+    return Span((y, a.month, a.day), (y, b.month, b.day), label)
+
+
+def _decade(text: str, label: str) -> Span:
+    y = int(text)
+    y = y if y > 100 else (1900 + y if y >= 50 else 2000 + y)
+    return Span((y, 1, 1), (y + 9, 12, 31), label.format(y))
+
+
+def _last_season(name: str, today: dt.date, a: tuple[int, int], b: tuple[int, int]) -> Span:
+    """L'ultima già finita: "estate scorsa", "last summer"."""
+    ended = today.year if dt.date(today.year, *b) < today else today.year - 1
+    return _span_md(name, ended - 1 if a > b else ended, a, b)
+
+
+def parse(q: str, today: dt.date | None = None) -> tuple[list[Span], str]:
+    """Date trovate nel testo e testo rimanente."""
+    text = _Text(q)
+    (_english if i18n.lang() == "en" else _italian)(text, today or dt.date.today())
+    rest = " ".join(text.s.replace("\x00", " ").split())
+    for sp in text.found:  # etichette leggibili
+        if not sp.every_year and sp.start == sp.end:
+            sp.label = _fmt(dt.date(*sp.start))
+        sp.label = sp.label[:1].upper() + sp.label[1:]
+    return text.found, rest
+
+
+def _italian(text: _Text, today: dt.date) -> None:
+    take = text.take
 
     def month_of(w: str) -> int:
         return MONTH_WORDS[w.rstrip(".")]
 
     # intervalli: "dal 3 al 10 agosto 2025", "dal 28 luglio al 3 agosto 2024", "da marzo a maggio 2024"
-    def rng(m):
-        d1, m1, d2, m2, y = m.group(1), m.group(2), m.group(3), m.group(4), _y2(m.group(5))
-        mo2 = month_of(m2)
-        mo1 = month_of(m1) if m1 else mo2
-        try:
-            if y is None:
-                a, b = (mo1, int(d1)), (mo2, int(d2))
-                dt.date(2000, *a), dt.date(2000, *b)
-                return Span((None, *a), (None, *b), m.group(0).strip(), every_year=True)
-            y1 = y - 1 if (mo1, int(d1)) > (mo2, int(d2)) else y
-            dt.date(y1, mo1, int(d1)), dt.date(y, mo2, int(d2))
-            return Span((y1, mo1, int(d1)), (y, mo2, int(d2)), m.group(0).strip())
-        except ValueError:
-            return None
-    take(rf" dal?l?'? ?(\d{{1,2}})(?: ({_M})\.?)? (?:al|a|fino al) (\d{{1,2}}) ({_M})\.?(?: ({_Y}|'?\d\d))?(?= )", rng)
-
-    def mrng(m):
-        a, b, y = month_of(m.group(1)), month_of(m.group(2)), _y2(m.group(3))
-        if y is None:
-            return Span((None, a, 1), (None, b, _last_day(2001, b) if b != 2 else 29), m.group(0).strip(), every_year=True)
-        y1 = y - 1 if a > b else y
-        return Span((y1, a, 1), (y, b, _last_day(y, b)), m.group(0).strip())
-    take(rf" da ({_M}) a ({_M})(?: ({_Y}))?(?= )", mrng)
+    take(rf" dal?l?'? ?(\d{{1,2}})(?: ({_M})\.?)? (?:al|a|fino al) (\d{{1,2}}) ({_M})\.?(?: ({_Y}|'?\d\d))?(?= )",
+         lambda m: _range((month_of(m[2] or m[4]), int(m[1])), (month_of(m[4]), int(m[3])), _y2(m[5]), m[0].strip()))
+    take(rf" da ({_M}) a ({_M})(?: ({_Y}))?(?= )", lambda m: _months(month_of(m[1]), month_of(m[2]), _y2(m[3]), m[0].strip()))
 
     # numeriche: 2025-03-27, 27/3/2025, 27-03-25, 27.3.2025, 27/3
-    take(r" (\d{4})-(\d{1,2})-(\d{1,2})(?= )",
-         lambda m: _day(int(m.group(1)), int(m.group(2)), int(m.group(3)), m.group(0).strip()))
-    take(r" (\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2}|\d{4})(?= )",
-         lambda m: _day(_y2(m.group(3)), int(m.group(2)), int(m.group(1)), m.group(0).strip()))
-    take(r" (\d{1,2})/(\d{1,2})(?= )", lambda m: _day(None, int(m.group(2)), int(m.group(1)), m.group(0).strip()))
-    # "anni 2010", "anni '90"
-    def decade(m):
-        y = int(m.group(1))
-        y = y if y > 100 else (1900 + y if y >= 50 else 2000 + y)
-        return Span((y, 1, 1), (y + 9, 12, 31), f"Anni {y}")
-    take(r" anni '?(\d0|\d{3}0)(?= )", decade)
+    take(r" (\d{4})-(\d{1,2})-(\d{1,2})(?= )", lambda m: _day(int(m[1]), int(m[2]), int(m[3]), m[0].strip()))
+    take(r" (\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2}|\d{4})(?= )", lambda m: _day(_y2(m[3]), int(m[2]), int(m[1]), m[0].strip()))
+    take(r" (\d{1,2})/(\d{1,2})(?= )", lambda m: _day(None, int(m[2]), int(m[1]), m[0].strip()))
+    take(r" anni '?(\d0|\d{3}0)(?= )", lambda m: _decade(m[1], "Anni {}"))   # "anni 2010", "anni '90"
 
     # feste e stagioni, con o senza anno
     for name, (a, b) in sorted(FIXED.items(), key=lambda kv: -len(kv[0])):
-        take(rf" {name}(?: (?:del |nel )?({_Y}))?(?= )", lambda m, n=name, a=a, b=b: _span_md(n, _y2(m.group(1)), a, b))
-    take(rf" pasqua(?: (?:del |nel )?({_Y}))?(?= )", lambda m: (lambda y: Span(
-        (y, *(_easter(y).month, _easter(y).day)), (y, *((_easter(y) + dt.timedelta(1)).month, (_easter(y) + dt.timedelta(1)).day)),
-        f"Pasqua {y}"))(_y2(m.group(1)) or today.year) if m.group(1) else None)
+        take(rf" {name}(?: (?:del |nel )?({_Y}))?(?= )", lambda m, n=name, a=a, b=b: _span_md(n, _y2(m[1]), a, b))
+    take(rf" pasqua (?:del |nel )?({_Y})(?= )", lambda m: _easter_span(int(m[1]), f"Pasqua {m[1]}"))
     for name, (a, b) in SEASONS.items():
-        take(rf" (?:in |d')?{name}(?: (?:del |nel )?({_Y}))?(?= )", lambda m, n=name, a=a, b=b: _span_md(n, _y2(m.group(1)), a, b))
+        take(rf" (?:la |lo |l')?(?:{name} scors[ao]|scors[ao] {name})(?= )", lambda m, n=name, a=a, b=b: _last_season(n, today, a, b))
+        take(rf" (?:in |d')?{name}(?: (?:del |nel )?({_Y}))?(?= )", lambda m, n=name, a=a, b=b: _span_md(n, _y2(m[1]), a, b))
 
     # giorno e mese a parole: "27 marzo 2025", "1° maggio", "27 marzo", "primo agosto 2024"
-    def dmy(m):
-        d = 1 if m.group(1) in ("primo", "1o") else int(m.group(1).rstrip("°o"))
-        return _day(_y2(m.group(3)), month_of(m.group(2)), d, m.group(0).strip())
-    take(rf" (\d{{1,2}}°?|primo|1o) ({_M})\.?(?: (?:del |nel )?({_Y}|'\d\d))?(?= )", dmy)
+    take(rf" (\d{{1,2}}°?|primo|1o) ({_M})\.?(?: (?:del |nel )?({_Y}|'\d\d))?(?= )", lambda m: _day(
+        _y2(m[3]), month_of(m[2]), 1 if m[1] in ("primo", "1o") else int(m[1].rstrip("°")), m[0].strip()))
     # mese (con o senza anno): "marzo 2025", "marzo del 2024", "a marzo"
-    take(rf" ({_M})(?: (?:del |nel )?({_Y}|'\d\d))?(?= )",
-         lambda m: _month(_y2(m.group(2)), month_of(m.group(1)), m.group(0).strip()) if len(m.group(1)) >= 4 or m.group(2) else None)
-    # anno da solo
-    take(rf" (?:nel |del )?({_Y})(?= )", lambda m: _year(int(m.group(1))))
+    take(rf" ({_M})(?: (?:del |nel )?({_Y}|'\d\d))?(?= )", lambda m: _month(
+        _y2(m[2]), month_of(m[1]), m[0].strip()) if len(m[1]) >= 4 or m[2] else None)
+    take(rf" (?:nel |del )?({_Y})(?= )", lambda m: _year(int(m[1])))   # anno da solo
 
-    # espressioni relative a oggi
-    rel = {
-        "oggi": (today, today), "ieri": (today - dt.timedelta(1), today - dt.timedelta(1)),
-        "l'altro ieri": (today - dt.timedelta(2), today - dt.timedelta(2)),
-        "altro ieri": (today - dt.timedelta(2), today - dt.timedelta(2)),
-        "questa settimana": (today - dt.timedelta(today.weekday()), today),
-        "settimana scorsa": (today - dt.timedelta(today.weekday() + 7), today - dt.timedelta(today.weekday() + 1)),
-        "questo mese": (today.replace(day=1), today),
-        "mese scorso": ((today.replace(day=1) - dt.timedelta(1)).replace(day=1), today.replace(day=1) - dt.timedelta(1)),
+    day, week, month = dt.timedelta(1), dt.timedelta(today.weekday()), today.replace(day=1)
+    last_year = (dt.date(today.year - 1, 1, 1), dt.date(today.year - 1, 12, 31))
+    text.relative({
+        "oggi": (today, today), "ieri": (today - day, today - day),
+        "l'altro ieri": (today - 2 * day, today - 2 * day), "altro ieri": (today - 2 * day, today - 2 * day),
+        "questa settimana": (today - week, today), "settimana scorsa": (today - week - 7 * day, today - week - day),
+        "questo mese": (month, today), "mese scorso": ((month - day).replace(day=1), month - day),
         "quest'anno": (dt.date(today.year, 1, 1), today), "questo anno": (dt.date(today.year, 1, 1), today),
-        "anno scorso": (dt.date(today.year - 1, 1, 1), dt.date(today.year - 1, 12, 31)),
-        "l'anno scorso": (dt.date(today.year - 1, 1, 1), dt.date(today.year - 1, 12, 31)),
-        "ultimo mese": (today - dt.timedelta(30), today), "ultima settimana": (today - dt.timedelta(7), today),
-    }
-    for word, (a, b) in sorted(rel.items(), key=lambda kv: -len(kv[0])):
-        take(rf" (?:la |il |l')?{re.escape(word)}(?= )", lambda m, a=a, b=b, w=word: Span(
-            (a.year, a.month, a.day), (b.year, b.month, b.day), w.capitalize() if a == b else f"{w.capitalize()} ({_fmt(a)} – {_fmt(b)})"))
+        "anno scorso": last_year, "l'anno scorso": last_year,
+        "ultimo mese": (today - 30 * day, today), "ultima settimana": (today - 7 * day, today),
+    }, "la |il |l'")
 
-    rest = " ".join(s.replace("\x00", " ").split())
-    for sp in found:  # etichette leggibili
-        if not sp.every_year and sp.start == sp.end:
-            sp.label = _fmt(dt.date(*sp.start))
-        sp.label = sp.label[:1].upper() + sp.label[1:]
-    return found, rest
+
+def _english(text: _Text, today: dt.date) -> None:
+    take = text.take
+    text.s = " " + " ".join(text.s.replace(",", " ").split()) + " "   # "march 27, 2025"
+    D, TO, OF = r"(?:the )?(\d{1,2})(?:st|nd|rd|th)?", r"(?: (?:to|until|till|through) | ?[-–] ?)", r"(?: (?:of |in )?"
+    year = rf"{OF}({_Y}|'\d\d))?(?= )"
+
+    def month_of(w: str) -> int:
+        return MONTH_WORDS_EN[w.rstrip(".")]
+
+    def nice(m) -> str:  # "3 to 10 august" -> "3 to 10 August"
+        return re.sub(rf"\b({_ME})\b", lambda x: x[0].capitalize(), m[0].strip())
+
+    # intervalli: "3 to 10 august 2025", "from 28 july to 3 august 2024", "august 3-10", "from march to may 2024"
+    for start, to in (("(?:from )?", TO), ("between ", " and ")):
+        take(rf" {start}{D}(?:(?: of)? ({_ME})\.?)?{to}{D}(?: of)? ({_ME})\.?{year}", lambda m: _range(
+            (month_of(m[2] or m[4]), int(m[1])), (month_of(m[4]), int(m[3])), _y2(m[5]), nice(m)))
+        take(rf" {start}({_ME})\.? {D}{to}(?:({_ME})\.? )?{D}{year}", lambda m: _range(
+            (month_of(m[1]), int(m[2])), (month_of(m[3] or m[1]), int(m[4])), _y2(m[5]), nice(m)))
+        take(rf" {start}({_ME}){to}({_ME}){year}", lambda m: _months(month_of(m[1]), month_of(m[2]), _y2(m[3]), nice(m)))
+
+    # numeriche: 2025-03-27, 27/3/2025; con il Mac impostato sugli Stati Uniti 3/8 è l'8 marzo
+    def numeric(m, y: int | None) -> Span | None:
+        d, mo = (int(m[2]), int(m[1])) if i18n.month_first() else (int(m[1]), int(m[2]))
+        return _day(y, mo, d, m[0].strip()) or _day(y, d, mo, m[0].strip())   # 3/27 può essere solo il 27 marzo
+    take(r" (\d{4})-(\d{1,2})-(\d{1,2})(?= )", lambda m: _day(int(m[1]), int(m[2]), int(m[3]), m[0].strip()))
+    take(r" (\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2}|\d{4})(?= )", lambda m: numeric(m, _y2(m[3])))
+    take(r" (\d{1,2})/(\d{1,2})(?= )", lambda m: numeric(m, None))
+    take(r" (?:the )?'?(\d0|\d{3}0)s(?= )", lambda m: _decade(m[1], "{}s"))   # "the 90s", "2010s"
+
+    # feste e stagioni, con o senza anno; "last summer" è l'ultima già finita
+    for name, (a, b) in sorted(FIXED_EN.items(), key=lambda kv: -len(kv[0])):
+        words = name.replace("'s", "'?s").replace("s'", "s'?")
+        take(rf" (?:at )?{words}{OF}({_Y}))?(?= )", lambda m, n=name, a=a, b=b: _named(n, _y2(m[1]), a, b))
+    take(rf" (?:at )?easter{OF}({_Y}))(?= )", lambda m: _easter_span(int(m[1]), f"Easter {m[1]}"))
+    for name, (a, b) in SEASONS_EN.items():
+        take(rf" last {name}(?= )", lambda m, n=name, a=a, b=b: _last_season(n, today, a, b))
+        # "fall" da solo può essere altro: serve l'anno, oppure "in the fall"
+        alone = rf" (?:in (?:the )?)?{name}{OF}({_Y}))" + ("(?= )" if name == "fall" else "?(?= )")
+        take(alone, lambda m, n=name, a=a, b=b: _span_md(n, _y2(m[1]), a, b))
+    take(r" in (?:the )?fall(?= )", lambda m: _span_md("fall", None, *SEASONS_EN["fall"]))
+
+    # giorno e mese, nei due ordini: "27 march 2025", "the 27th of march", "march 27, 2025"
+    take(rf" (?:on )?{D}(?: of)? ({_ME})\.?{year}", lambda m: _day(_y2(m[3]), month_of(m[2]), int(m[1]), nice(m)))
+    take(rf" (?:on )?({_ME})\.? {D}{year}", lambda m: _day(_y2(m[3]), month_of(m[1]), int(m[2]), nice(m)))
+    # mese: "march 2025", "march"; "may" da solo può essere altro, "in may" no
+    take(rf" (in )?({_ME})\.?{year}", lambda m: _month(
+        _y2(m[3]), month_of(m[2]), nice(m).removeprefix("in ")) if len(m[2]) >= 4 or m[1] or m[3] else None)
+    take(rf" (?:in |of |from )?({_Y})(?= )", lambda m: _year(int(m[1])))
+
+    day, week, month = dt.timedelta(1), dt.timedelta(today.weekday()), today.replace(day=1)
+    text.relative({
+        "today": (today, today), "yesterday": (today - day, today - day),
+        "day before yesterday": (today - 2 * day, today - 2 * day),
+        "this week": (today - week, today), "last week": (today - week - 7 * day, today - week - day),
+        "this month": (month, today), "last month": ((month - day).replace(day=1), month - day),
+        "this year": (dt.date(today.year, 1, 1), today),
+        "last year": (dt.date(today.year - 1, 1, 1), dt.date(today.year - 1, 12, 31)),
+        "past month": (today - 30 * day, today), "past week": (today - 7 * day, today),
+    }, "the ")
+
+
+def _named(name: str, y: int | None, a: tuple[int, int], b: tuple[int, int]) -> Span:
+    """Come _span_md, con le maiuscole all'inglese ("New Year's Eve 2024")."""
+    span = _span_md(name, y, a, b)
+    span.label = " ".join(w[:1].upper() + w[1:] for w in span.label.split())
+    return span

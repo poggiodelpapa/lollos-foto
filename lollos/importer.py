@@ -24,6 +24,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import config, db, jobs, scanner
+from .i18n import t
 
 ANDROID_GROUPS = {
     "camera": {"label": "Fotocamera", "dirs": ["/sdcard/DCIM/Camera"]},
@@ -43,7 +44,7 @@ _plans: dict[str, dict] = {}
 def _adb(*args: str, serial: str | None = None, timeout: int = 120) -> subprocess.CompletedProcess:
     exe = config.tool("adb")
     if not exe:
-        raise RuntimeError("adb non trovato. Installalo con: brew install android-platform-tools")
+        raise RuntimeError(t("adb non trovato. Installalo con: brew install android-platform-tools"))
     cmd = [exe] + (["-s", serial] if serial else []) + list(args)
     return subprocess.run(cmd, capture_output=True, timeout=timeout)
 
@@ -111,7 +112,7 @@ def _md5_phone(serial: str, paths: list[str]) -> dict[str, str]:
 def _check_md5_available(serial: str) -> None:
     r = _adb("shell", "echo -n lollos | md5sum", serial=serial, timeout=30)
     if r.returncode != 0 or not r.stdout.decode("utf-8", "replace").strip().startswith(hashlib.md5(b"lollos").hexdigest()):
-        raise RuntimeError("Il telefono non sa calcolare le impronte MD5: copia annullata, nessun file scritto")
+        raise RuntimeError(t("Il telefono non sa calcolare le impronte MD5: copia annullata, nessun file scritto"))
 
 
 # --------------------------------------------------------------------------- piano
@@ -160,11 +161,11 @@ def suggestions() -> list[dict]:
         for v in Path("/Volumes").iterdir():
             dcim = v / "DCIM"
             if dcim.is_dir() and not str(root).startswith(str(v) + "/"):
-                out.append({"path": str(dcim), "label": f"{v.name} (scheda/fotocamera)"})
+                out.append({"path": str(dcim), "label": t("{name} (scheda/fotocamera)", name=v.name)})
     except OSError:
         pass
-    for p, label in ((Path.home() / "Downloads", "Download"), (Path.home() / "Pictures", "Immagini"),
-                     (Path.home() / "Desktop", "Scrivania")):
+    for p, label in ((Path.home() / "Downloads", t("Download")), (Path.home() / "Pictures", t("Immagini")),
+                     (Path.home() / "Desktop", t("Scrivania"))):
         if p.is_dir():
             out.append({"path": str(p), "label": label})
     return out
@@ -174,7 +175,7 @@ def make_plan(source: dict, since: str | None = None) -> dict:
     """Confronta la sorgente con la libreria e decide dove andrebbe ogni file nuovo. Non copia nulla."""
     root = config.library_root()
     if not config.library_online():
-        raise RuntimeError("Collega prima l'hard disk con la libreria")
+        raise RuntimeError(t("Collega prima l'hard disk con la libreria"))
     known = _LibraryIndex()
     since_dt = datetime.fromisoformat(since) if since else None
     raw: list[dict] = []
@@ -183,7 +184,7 @@ def make_plan(source: dict, since: str | None = None) -> dict:
         serial = source["serial"]
         state = next((d["state"] for d in devices() if d["serial"] == serial), None)
         if state != "device":
-            raise RuntimeError("Telefono non pronto: sbloccalo e autorizza il debug USB quando compare la richiesta")
+            raise RuntimeError(t("Telefono non pronto: sbloccalo e autorizza il debug USB quando compare la richiesta"))
         groups = source.get("groups") or ["camera"]
         specific = [d for g, v in ANDROID_GROUPS.items() if g != "other" for d in v["dirs"]]
         for g in groups:
@@ -200,10 +201,10 @@ def make_plan(source: dict, since: str | None = None) -> dict:
     elif source["type"] == "folder":
         src_root = Path(source["path"]).expanduser()
         if not src_root.is_dir():
-            raise RuntimeError(f"Cartella non trovata: {src_root}")
+            raise RuntimeError(t("Cartella non trovata: {path}", path=src_root))
         try:
             src_root.resolve().relative_to(root.resolve())
-            raise RuntimeError("La cartella scelta è dentro la libreria: non c'è nulla da importare")
+            raise RuntimeError(t("La cartella scelta è dentro la libreria: non c'è nulla da importare"))
         except ValueError:
             pass
         files = [(src_root / rel, size, mtime) for rel, size, mtime in scanner.walk_library(src_root)]
@@ -219,7 +220,7 @@ def make_plan(source: dict, since: str | None = None) -> dict:
             et.close()
         label = str(src_root)
     else:
-        raise RuntimeError("Sorgente sconosciuta")
+        raise RuntimeError(t("Sorgente sconosciuta"))
 
     items, taken_dest = [], set()
     for it in sorted(raw, key=lambda x: (x["date"], x["name"])):
@@ -288,25 +289,25 @@ def summary(plan: dict) -> dict:
 def run_plan(plan_id: str, months: list[str] | None, then_index: bool = True) -> bool:
     plan = _plans.get(plan_id)
     if not plan:
-        raise RuntimeError("Piano scaduto: ripeti l'analisi")
+        raise RuntimeError(t("Piano scaduto: ripeti l'analisi"))
     return jobs.job.start("import", lambda j: _execute(j, plan, months, then_index))
 
 
 def _execute(j: jobs.Job, plan: dict, months: list[str] | None, then_index: bool) -> dict:
     root = Path(plan["root"])
     if not config.library_online():
-        raise RuntimeError("Hard disk non collegato")
+        raise RuntimeError(t("Hard disk non collegato"))
     todo = [it for it in plan["items"] if it["status"] != "present" and (not months or it["month"] in months)]
     total = sum(it["size"] for it in todo)
     if total > shutil.disk_usage(root).free - 512 * 1024 * 1024:
-        raise RuntimeError("Spazio insufficiente sul disco di destinazione")
+        raise RuntimeError(t("Spazio insufficiente sul disco di destinazione"))
     is_adb = plan["source"]["type"] == "adb"
     serial = plan["source"].get("serial")
     if is_adb:
         _check_md5_available(serial)  # senza verifica non si copia nulla
     tmp_dir = root / config.IMPORT_TMP_DIRNAME
     tmp_dir.mkdir(exist_ok=True)
-    j.phase("copy", f"Copio e verifico {len(todo)} file…", total)
+    j.phase("copy", t("Copio e verifico {n} file…", n=len(todo)), total)
     copied = skipped = failed = verified = 0
     done_bytes = 0
 
@@ -315,7 +316,7 @@ def _execute(j: jobs.Job, plan: dict, months: list[str] | None, then_index: bool
         if is_adb:
             r = _adb("pull", "-a", it["src"], str(tmp), serial=serial, timeout=3600)
             if r.returncode != 0:
-                raise RuntimeError(r.stderr.decode("utf-8", "replace")[-200:] or "adb pull fallito")
+                raise RuntimeError(r.stderr.decode("utf-8", "replace")[-200:] or t("adb pull fallito"))
         else:
             shutil.copy2(it["src"], tmp)
 
@@ -330,7 +331,7 @@ def _execute(j: jobs.Job, plan: dict, months: list[str] | None, then_index: bool
                     expected = _md5_phone(serial, [it["src"] for it in batch])
                 except Exception as e:  # noqa: BLE001
                     expected = {}
-                    j.error("impronte dal telefono", e)
+                    j.error(t("impronte dal telefono"), e)
             else:
                 expected = {}
                 for it in batch:
@@ -349,13 +350,13 @@ def _execute(j: jobs.Job, plan: dict, months: list[str] | None, then_index: bool
                         continue
                     want = expected.get(it["src"])
                     if not want:
-                        raise RuntimeError("impronta dell'originale non disponibile: file non copiato")
+                        raise RuntimeError(t("impronta dell'originale non disponibile: file non copiato"))
                     for attempt in (1, 2):  # se la copia non torna identica riprovo una volta
                         fetch(it, tmp)
                         if tmp.stat().st_size == it["size"] and _md5_local(tmp) == want:
                             break
                         if attempt == 2:
-                            raise RuntimeError("la copia non è identica all'originale (dimensione o impronta MD5 diverse, anche al secondo tentativo): file lasciato fuori")
+                            raise RuntimeError(t("la copia non è identica all'originale (dimensione o impronta MD5 diverse, anche al secondo tentativo): file lasciato fuori"))
                     verified += 1
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     if dest.exists():
@@ -367,7 +368,7 @@ def _execute(j: jobs.Job, plan: dict, months: list[str] | None, then_index: bool
                     failed += 1
                     j.error(it["name"], e)
                     if not config.library_online():
-                        raise RuntimeError("Il disco è stato scollegato durante la copia") from e
+                        raise RuntimeError(t("Il disco è stato scollegato durante la copia")) from e
                 finally:
                     tmp.unlink(missing_ok=True)
                     done_bytes += it["size"]

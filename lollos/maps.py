@@ -16,7 +16,7 @@ import urllib.request
 
 import numpy as np
 
-from . import config, db
+from . import config, db, i18n
 
 UA = "LollosFoto/1.0 (app locale per foto personali)"
 _lock = threading.Lock()
@@ -56,7 +56,7 @@ def _osm(q: str, ccs: list[str]) -> list[dict]:
             time.sleep(wait)
         _last_call[0] = time.time()
     params = {"q": q, "format": "jsonv2", "limit": "25", "polygon_geojson": "1", "polygon_threshold": "0.00005",
-              "addressdetails": "1", "accept-language": "it", "dedupe": "1"}
+              "addressdetails": "1", "accept-language": i18n.lang(), "dedupe": "1"}
     if ccs:
         params["countrycodes"] = ",".join(c.lower() for c in ccs)
     data = _get("https://nominatim.openstreetmap.org/search?" + urllib.parse.urlencode(params))
@@ -76,7 +76,7 @@ def lookup(q: str, ccs: list[str]) -> list[dict]:
     """Luoghi che corrispondono al testo (dalla cache se già chiesti)."""
     ensure_table()
     prov = provider()
-    key = q.strip().lower()
+    key = q.strip().lower() if i18n.lang() == "it" else f"{i18n.lang()}:{q.strip().lower()}"   # i nomi arrivano tradotti
     con = db.connect()
     row = con.execute("SELECT data, ts FROM maps_cache WHERE q=? AND provider=?", (key, prov)).fetchone()
     if row and time.time() - row["ts"] < 180 * 86400:
@@ -207,10 +207,10 @@ def lookup_address(asset_id: int, lat: float, lon: float) -> dict:
             time.sleep(wait)
         _last_call[0] = time.time()
     params = {"lat": f"{lat:.6f}", "lon": f"{lon:.6f}", "format": "jsonv2", "zoom": "18", "addressdetails": "1",
-              "accept-language": "it"}
+              "accept-language": i18n.lang()}
     res = _get("https://nominatim.openstreetmap.org/reverse?" + urllib.parse.urlencode(params))
     if not isinstance(res, dict) or res.get("error"):
-        raise RuntimeError("OpenStreetMap non conosce un indirizzo in questo punto")
+        raise RuntimeError(i18n.t("OpenStreetMap non conosce un indirizzo in questo punto"))
     text, name, city = _format_address(res)
     con = db.connect()
     con.execute("INSERT OR REPLACE INTO addresses(asset_id, text, name, city, ts) VALUES(?,?,?,?,?)",

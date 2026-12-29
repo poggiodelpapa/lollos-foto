@@ -1,15 +1,15 @@
 // Guscio dell'app: navigazione, ricerca, selezione, stato del disco e dei lavori.
-import { L, $, $$, h, api, fmt, icon, toast, dialog, esc, loadLibrary, selection, linkBox, closeAnimated } from "./core.js";
+import { L, $, $$, h, api, fmt, icon, toast, dialog, esc, loadLibrary, selection, linkBox, closeAnimated, tr } from "./core.js";
 import { Grid } from "./grid.js";
 import { openViewer, viewerOpen } from "./viewer.js";
 import * as V from "./views.js";
 
 const view = $("#view");
 const NAV = [
-  ["foto", "Foto", "photo"], ["esplora", "Esplora", "explore"], ["persone", "Persone", "people"], ["luoghi", "Luoghi", "pin"],
-  ["mappa", "Mappa", "map"], ["preferiti", "Preferiti", "heart"], ["album", "Album", "album"], ["cartelle", "Cartelle", "folder"],
+  ["foto", tr("Foto"), "photo"], ["esplora", tr("Esplora"), "explore"], ["persone", tr("Persone"), "people"], ["luoghi", tr("Luoghi"), "pin"],
+  ["mappa", tr("Mappa"), "map"], ["preferiti", tr("Preferiti"), "heart"], ["album", tr("Album"), "album"], ["cartelle", tr("Cartelle"), "folder"],
   null,
-  ["duplicati", "Duplicati", "copy"], ["importa", "Importa", "import"], ["impostazioni", "Impostazioni", "settings"],
+  ["duplicati", tr("Duplicati"), "copy"], ["importa", tr("Importa"), "import"], ["impostazioni", tr("Impostazioni"), "settings"],
 ];
 const GROUP = { cose: "esplora", cosa: "esplora", vicino: "luoghi", giorno: "foto", anno: "esplora", tipo: "esplora", persona: "persone", luogo: "luoghi", area: "mappa", cartella: "cartelle", nascoste: "impostazioni" };
 
@@ -24,17 +24,17 @@ const ctx = {
   reload: () => route(true),
   selectAll: () => selectAll(),
   libraryChanged: async () => { await loadLibrary(); },
-  startIndex: async () => { try { await api.post("/api/index/start"); toast("Indicizzazione avviata"); pollStatus(); } catch (e) { toast(e.message); } },
+  startIndex: async () => { try { await api.post("/api/index/start"); toast(tr("Indicizzazione avviata")); pollStatus(); } catch (e) { toast(e.message); } },
   // pagina standard: intestazione + griglia
   page({ title, subtitle, back, header, items, grouped = true, empty, albumId, focus, name, dayLinks = true }) {
     view.innerHTML = "";
     pageOpts = { albumId, title: name ?? title }; // title: anche nome proposto per lo zip da condividere
     if (title != null) {
-      const backEl = back ? h("a", { class: "back", href: back === true ? "#" : back, "aria-label": "Indietro", html: icon("back", 20), onclick: back === true ? (e) => { e.preventDefault(); history.back(); } : null }) : null;
+      const backEl = back ? h("a", { class: "back", href: back === true ? "#" : back, "aria-label": tr("Indietro"), html: icon("back", 20), onclick: back === true ? (e) => { e.preventDefault(); history.back(); } : null }) : null;
       view.append(h("div", { class: "page-head" }, h("div", {}, backEl, h("h1", {}, title),
         h("p", { class: "muted" }, subtitle ?? (items.length ? fmt.plural(items.length, "elemento", "elementi") : ""))),
-        items.length > 1 ? h("div", { class: "head-actions" }, h("button", { class: "btn", title: "Seleziona tutti gli elementi mostrati (⌘A)", html: `${icon("check", 16)}<span>Seleziona tutto</span>`, onclick: selectAll })) : null));
-    } else if (back) view.append(h("div", { class: "page-head slim" }, h("a", { class: "back", href: back, "aria-label": "Indietro", html: icon("back", 20) })));
+        items.length > 1 ? h("div", { class: "head-actions" }, h("button", { class: "btn", title: tr("Seleziona tutti gli elementi mostrati (⌘A)"), html: `${icon("check", 16)}<span>${tr("Seleziona tutto")}</span>`, onclick: selectAll })) : null));
+    } else if (back) view.append(h("div", { class: "page-head slim" }, h("a", { class: "back", href: back, "aria-label": tr("Indietro"), html: icon("back", 20) })));
     if (header) view.append(header);
     grid = new Grid(view, view, { items, grouped, empty, dayLinks, onOpen: (pos) => ctx.open(grid.items, pos) });
     grid.focus = focus != null ? L.pos.get(+focus) : undefined; // "vai alla data" dal visualizzatore
@@ -81,7 +81,7 @@ async function route(keepScroll = false, quiet = false) {
     if (token !== routeToken) return;
     $("#content").classList.remove("busy");
     console.error(e);
-    view.innerHTML = `<div class="page-head"><div><h1>Qualcosa è andato storto</h1><p class="muted">${esc(e.message)}</p></div></div>`;
+    view.innerHTML = `<div class="page-head"><div><h1>${tr("Qualcosa è andato storto")}</h1><p class="muted">${esc(e.message)}</p></div></div>`;
   }
   view.scrollTop = scroll;
   grid?.render();
@@ -92,6 +92,11 @@ window.addEventListener("hashchange", () => route());
 // ---------------------------------------------------------------- navigazione e barra in alto
 $("#nav").append(...NAV.map((n) => n ? h("a", { href: `#/${n[0]}`, dataset: { page: n[0] }, html: `${icon(n[2], 20)}<span>${n[1]}</span>` }) : h("hr")));
 $("#menu-btn").innerHTML = icon("menu", 22);
+// i pochi testi scritti in index.html
+$("#search-input").placeholder = tr("Cerca: “tramonto al mare”, una persona, una città…");
+$("#search-input").ariaLabel = tr("Cerca nelle foto");
+$("#theme-btn").ariaLabel = tr("Cambia tema");
+$("#theme-btn").title = tr("Tema chiaro/scuro");
 $("#menu-btn").onclick = (e) => { e.stopPropagation(); document.body.classList.toggle("nav-open"); };
 // menu laterale su schermo stretto: si chiude toccando fuori
 document.addEventListener("click", (e) => {
@@ -156,14 +161,14 @@ selection.listeners.add(() => {
   if (!n) return;
   selBar.innerHTML = "";
   selBar.append(...[
-    h("button", { class: "icon-btn", "aria-label": "Annulla selezione", html: icon("x", 20), onclick: () => selection.clear() }),
+    h("button", { class: "icon-btn", "aria-label": tr("Annulla selezione"), html: icon("x", 20), onclick: () => selection.clear() }),
     h("b", {}, fmt.plural(n, "selezionata", "selezionate")),
     h("span", { class: "v-spacer" }),
-    h("button", { class: "btn", title: "Aggiungi ai preferiti", html: `${icon("heart", 16)}<span class="lbl">Preferiti</span>`, onclick: () => bulk("favorite", 1, "Aggiunte ai preferiti") }),
-    h("button", { class: "btn", title: "Aggiungi a un album", html: `${icon("album", 16)}<span class="lbl">Aggiungi ad album</span>`, onclick: async () => { if (await V.addToAlbumDialog([...selection.ids])) selection.clear(); } }),
-    pageOpts?.albumId ? h("button", { class: "btn", onclick: async () => { await api.post(`/api/albums/${pageOpts.albumId}`, { remove: [...selection.ids] }); selection.clear(); route(true); } }, "Togli dall'album") : null,
-    h("button", { class: "btn", title: "Crea uno zip degli originali da mandare", html: `${icon("share", 16)}<span class="lbl">Condividi</span>`, onclick: shareSelected }),
-    h("button", { class: "btn", title: "Nascondi dalla libreria", html: `${icon("hide", 16)}<span class="lbl">Nascondi</span>`, onclick: hideSelected })].filter(Boolean));
+    h("button", { class: "btn", title: tr("Aggiungi ai preferiti"), html: `${icon("heart", 16)}<span class="lbl">${tr("Preferiti")}</span>`, onclick: () => bulk("favorite", 1, tr("Aggiunte ai preferiti")) }),
+    h("button", { class: "btn", title: tr("Aggiungi a un album"), html: `${icon("album", 16)}<span class="lbl">${tr("Aggiungi ad album")}</span>`, onclick: async () => { if (await V.addToAlbumDialog([...selection.ids])) selection.clear(); } }),
+    pageOpts?.albumId ? h("button", { class: "btn", onclick: async () => { await api.post(`/api/albums/${pageOpts.albumId}`, { remove: [...selection.ids] }); selection.clear(); route(true); } }, tr("Togli dall'album")) : null,
+    h("button", { class: "btn", title: tr("Crea uno zip degli originali da mandare"), html: `${icon("share", 16)}<span class="lbl">${tr("Condividi")}</span>`, onclick: shareSelected }),
+    h("button", { class: "btn", title: tr("Nascondi dalla libreria"), html: `${icon("hide", 16)}<span class="lbl">${tr("Nascondi")}</span>`, onclick: hideSelected })].filter(Boolean));
 });
 
 async function bulk(kind, value, msg) {
@@ -203,21 +208,21 @@ async function shareSelected() {
   const ids = [...selection.ids];
   let s;
   try { s = await api.post("/api/share/summary", { ids }); } catch (e) { toast(e.message); return; }
-  if (!s.online) { await dialog({ title: "Collega l'hard disk", body: "Per creare lo zip servono gli originali, che sono sull'hard disk." }); return; }
-  const def = (pageOpts?.title || "Foto").replace(/[“”"]/g, "").trim() || "Foto";
+  if (!s.online) { await dialog({ title: tr("Collega l'hard disk"), body: tr("Per creare lo zip servono gli originali, che sono sull'hard disk.") }); return; }
+  const def = (pageOpts?.title || tr("Foto")).replace(/[“”"]/g, "").trim() || tr("Foto");
   const name = h("input", { class: "input", type: "text", value: def });
   const short = s.free != null && s.free < s.bytes + 200 * 2 ** 20;
   // oltre il limite di SwissTransfer lo zip si può ancora creare (per un altro servizio), ma non si apre la finestra
   const tooBig = s.limit && s.bytes > s.limit;
   const send = s.window && !tooBig;
   const chosen = await dialog({
-    title: `Condividi ${fmt.plural(s.count, "elemento", "elementi")}`,
+    title: tr("Condividi {items}", { items: fmt.plural(s.count, "elemento", "elementi") }),
     body: h("div", {},
-      h("p", { class: "muted" }, `Originali, ${fmt.bytes(s.bytes)}, con data e posizione dello scatto. ${send ? "Creo lo zip e apro SwissTransfer." : "Creo lo zip nella cartella Download."}`),
-      h("label", { class: "field-label" }, "Nome dello zip"), name,
-      tooBig ? h("p", { class: "small warn" }, `SwissTransfer accetta al massimo ${s.limit_label} per invio: togli qualche video o dividi la selezione in più invii.`) : null,
-      short ? h("p", { class: "small warn" }, `Sul Mac restano solo ${fmt.bytes(s.free)} liberi: non bastano.`) : null),
-    actions: [{ label: "Annulla", value: null }, { label: send ? "Crea e invia" : "Crea solo lo zip", value: () => name.value.trim() || def, primary: true }],
+      h("p", { class: "muted" }, `${tr("Originali, {size}, con data e posizione dello scatto.", { size: fmt.bytes(s.bytes) })} ${send ? tr("Creo lo zip e apro SwissTransfer.") : tr("Creo lo zip nella cartella Download.")}`),
+      h("label", { class: "field-label" }, tr("Nome dello zip")), name,
+      tooBig ? h("p", { class: "small warn" }, tr("SwissTransfer accetta al massimo {limit} per invio: togli qualche video o dividi la selezione in più invii.", { limit: s.limit_label })) : null,
+      short ? h("p", { class: "small warn" }, tr("Sul Mac restano solo {size} liberi: non bastano.", { size: fmt.bytes(s.free) })) : null),
+    actions: [{ label: tr("Annulla"), value: null }, { label: send ? tr("Crea e invia") : tr("Crea solo lo zip"), value: () => name.value.trim() || def, primary: true }],
   });
   if (!chosen) return;
   let st;
@@ -229,28 +234,29 @@ async function shareSelected() {
   const line = h("p", { class: "muted small" });
   let phase = "zip", timer = null;
   const stop = () => { clearInterval(timer); timer = null; };
-  d.onClose = () => { stop(); if (phase === "zip") { api.post("/api/share/cancel"); toast("Zip annullato"); } };
-  const reveal = { label: "Mostra nel Finder", onclick: () => api.post("/api/share/open") };
-  const finish = { label: "Chiudi", onclick: () => d.close() };
+  d.onClose = () => { stop(); if (phase === "zip") { api.post("/api/share/cancel"); toast(tr("Zip annullato")); } };
+  const reveal = { label: tr("Mostra nel Finder"), onclick: () => api.post("/api/share/open") };
+  const finish = { label: tr("Chiudi"), onclick: () => d.close() };
   const sendWindow = async () => {
     try { st = await api.post("/api/share/send"); phase = "send"; draw(); }
     catch (e) { phase = "nowindow"; st.window_error = e.message; draw(); }
   };
 
+  const inDownloads = () => tr("{name} ({size}) è nella cartella Download.", { name: st.name, size: fmt.bytes(st.bytes_total) });
   const draw = () => {
     if (phase === "zip") {
       const pct = st.bytes_total ? Math.round((100 * st.bytes_done) / st.bytes_total) : 0;
       fill.style.width = pct + "%";
-      line.textContent = `${fmt.num(st.done)} di ${fmt.num(st.total)} · ${fmt.bytes(st.bytes_done)} di ${fmt.bytes(st.bytes_total)}`;
-      d.set("Preparo lo zip…", [h("div", { class: "bar" }, fill), line], [{ label: "Interrompi", onclick: () => d.close() }]);
+      line.textContent = `${fmt.of(st.done, st.total)} · ${fmt.of(st.bytes_done, st.bytes_total, fmt.bytes)}`;
+      d.set(tr("Preparo lo zip…"), [h("div", { class: "bar" }, fill), line], [{ label: tr("Interrompi"), onclick: () => d.close() }]);
       if (st.running) return;
       if (!st.finished) {
         phase = "ended"; stop();
-        return d.set(st.error ? "Zip non riuscito" : "Zip annullato", [h("p", { class: "muted" }, st.error || "Nessun file è stato lasciato in Download.")], [finish]);
+        return d.set(st.error ? tr("Zip non riuscito") : tr("Zip annullato"), [h("p", { class: "muted" }, st.error || tr("Nessun file è stato lasciato in Download."))], [finish]);
       }
-      const skipped = st.skipped.length ? h("p", { class: "small warn" }, `Non letti: ${st.skipped.length} (${st.skipped.slice(0, 3).join("; ")}).`) : null;
+      const skipped = st.skipped.length ? h("p", { class: "small warn" }, tr("Non letti: {n} ({files}).", { n: st.skipped.length, files: st.skipped.slice(0, 3).join("; ") })) : null;
       line.textContent = "";
-      if (send) { phase = "opening"; d.set("Apro SwissTransfer…", [skipped], [reveal]); sendWindow(); }
+      if (send) { phase = "opening"; d.set(tr("Apro SwissTransfer…"), [skipped], [reveal]); sendWindow(); }
       else { phase = "nowindow"; draw(); }
       return;
     }
@@ -261,35 +267,35 @@ async function shareSelected() {
       d.box.classList.add("share-done");
       if (!d.box.querySelector(".share-logo")) d.box.prepend(h("img", { class: "share-logo", src: "img/logo-512.png", alt: "", onerror: (e) => e.target.remove() }));
       // lo zip è già su SwissTransfer: propongo di toglierlo da Download (nel Cestino, recuperabile)
-      const trashed = () => h("p", { class: "muted small" }, "Zip spostato nel Cestino.");
+      const trashed = () => h("p", { class: "muted small" }, tr("Zip spostato nel Cestino."));
       const trash = st.trashed ? trashed()
-        : h("button", { class: "btn small ghost share-trash", html: `${icon("trash", 14)} Sposta lo zip nel Cestino · ${fmt.bytes(st.bytes_total)}`,
+        : h("button", { class: "btn small ghost share-trash", html: `${icon("trash", 14)} ${tr("Sposta lo zip nel Cestino")} · ${fmt.bytes(st.bytes_total)}`,
           onclick: async (e) => {
             const b = e.currentTarget;   // sostituisco solo il pulsante: logo e link non rifanno l'animazione
             b.disabled = true;
             try { st = await api.post("/api/share/trash"); b.replaceWith(trashed()); } catch (err) { toast(err.message, 5000); b.disabled = false; }
           } });
-      return d.set("Link pronto", [
-        h("p", { class: "muted" }, [st.name, fmt.plural(st.total, "elemento", "elementi"), sh.expires_ts ? `scade il ${fmt.dayMonth(sh.expires_ts)}` : null].filter(Boolean).join(" · ")),
+      return d.set(tr("Link pronto"), [
+        h("p", { class: "muted" }, [st.name, fmt.plural(st.total, "elemento", "elementi"), sh.expires_ts ? tr("scade il {date}", { date: fmt.dayMonth(sh.expires_ts) }) : null].filter(Boolean).join(" · ")),
         linkBox(st.link || sh.link),
-        h("p", { class: "muted small" }, `Salvato in Impostazioni → Condivisioni${sh.expires_ts ? ", con la scadenza" : ""}.`), trash],
-      [{ label: "Apri il link", onclick: () => window.open(st.link || sh.link, "_blank", "noopener") }, finish]);
+        h("p", { class: "muted small" }, sh.expires_ts ? tr("Salvato in Impostazioni → Condivisioni, con la scadenza.") : tr("Salvato in Impostazioni → Condivisioni.")), trash],
+      [{ label: tr("Apri il link"), onclick: () => window.open(st.link || sh.link, "_blank", "noopener") }, finish]);
     }
     if (phase === "nowindow") {
       stop();
-      if (tooBig) return d.set("Zip pronto", [h("p", { class: "muted" }, `${st.name} (${fmt.bytes(st.bytes_total)}) è nella cartella Download. È più grande di quanto accetta SwissTransfer: usa un altro servizio o dividilo.`)],
+      if (tooBig) return d.set(tr("Zip pronto"), [h("p", { class: "muted" }, `${inDownloads()} ${tr("È più grande di quanto accetta SwissTransfer: usa un altro servizio o dividilo.")}`)],
         [finish, { ...reveal, primary: true }]);
-      return d.set("Zip pronto", [h("p", { class: "muted" }, `${st.name} (${fmt.bytes(st.bytes_total)}) è nella cartella Download. ${st.window_error ? st.window_error + ". " : ""}“Apri SwissTransfer” lo mostra nel Finder e apre il sito nel browser.`)],
-        [reveal, { label: "Apri SwissTransfer", primary: true, onclick: () => { api.post("/api/share/open", { site: true }); d.close(); } }]);
+      return d.set(tr("Zip pronto"), [h("p", { class: "muted" }, `${inDownloads()} ${st.window_error ? st.window_error + ". " : ""}${tr("“Apri SwissTransfer” lo mostra nel Finder e apre il sito nel browser.")}`)],
+        [reveal, { label: tr("Apri SwissTransfer"), primary: true, onclick: () => { api.post("/api/share/open", { site: true }); d.close(); } }]);
     }
     if (st.window === "closed") {
       phase = "closed";
-      return d.set("Finestra chiusa", [h("p", { class: "muted" }, `Il trasferimento non è stato completato. ${st.name} è ancora nella cartella Download.`)],
-        [finish, { label: "Riapri SwissTransfer", primary: true, onclick: sendWindow }]);
+      return d.set(tr("Finestra chiusa"), [h("p", { class: "muted" }, tr("Il trasferimento non è stato completato. {name} è ancora nella cartella Download.", { name: st.name }))],
+        [finish, { label: tr("Riapri SwissTransfer"), primary: true, onclick: sendWindow }]);
     }
     if (phase !== "send") return;
-    d.set("Invio con SwissTransfer", [
-      h("p", { class: "muted" }, "Completa l'invio nella finestra di SwissTransfer: quando il link è pronto, la finestra si chiude e il link compare qui."),
+    d.set(tr("Invio con SwissTransfer"), [
+      h("p", { class: "muted" }, tr("Completa l'invio nella finestra di SwissTransfer: quando il link è pronto, la finestra si chiude e il link compare qui.")),
       h("div", { class: "share-wait" }, h("span", { class: "spinner" }), h("span", {}, `${st.name} · ${fmt.bytes(st.bytes_total)}`))],
       [reveal, finish]);
     phase = "waiting";
@@ -302,7 +308,7 @@ async function shareSelected() {
 
 async function hideSelected() {
   const ids = [...selection.ids];
-  const ok = await dialog({ title: `Nascondere ${fmt.plural(ids.length, "elemento", "elementi")}?`, body: "Spariscono dalla libreria ma i file restano intatti sul disco. Li ritrovi in Impostazioni → Elementi nascosti.", actions: [{ label: "Annulla", value: null }, { label: "Nascondi", value: true, primary: true }] });
+  const ok = await dialog({ title: tr("Nascondere {items}?", { items: fmt.plural(ids.length, "elemento", "elementi") }), body: tr("Spariscono dalla libreria ma i file restano intatti sul disco. Li ritrovi in Impostazioni → Elementi nascosti."), actions: [{ label: tr("Annulla"), value: null }, { label: tr("Nascondi"), value: true, primary: true }] });
   if (!ok) return;
   await api.post("/api/assets/hide", { ids, value: 1 });
   selection.clear();
@@ -332,10 +338,10 @@ async function pollStatus() {
       const page = location.hash.replace(/^#\/?/, "").split("/")[0] || "foto";
       if (L.sig !== before && REFRESHABLE.has(page) && !viewerOpen() && !selection.ids.size) route(true, true);
     }
-    if (finished && j.kind === "index" && !j.failed) toast("Libreria aggiornata");
+    if (finished && j.kind === "index" && !j.failed) toast(tr("Libreria aggiornata"));
     if (finished && j.failed) toast(j.failed, 7000);
     lastVersion = status.version; lastRunning = j.running;
-  } catch { status = null; $("#side-status").innerHTML = `<div class="disk off"><i></i>App non raggiungibile</div>`; }
+  } catch { status = null; $("#side-status").innerHTML = `<div class="disk off"><i></i>${tr("App non raggiungibile")}</div>`; }
   // a scheda nascosta non chiedo nulla: riparto appena torna visibile, con un controllo subito
   if (!document.hidden) pollTimer = setTimeout(pollStatus, status?.job.running ? 1500 : 6000);
 }
@@ -343,16 +349,16 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) clear
 
 function paintStatus() {
   const s = status, j = s.job, el = $("#side-status");
-  let html = `<div class="disk ${s.online ? "on" : "off"}" title="${esc(s.root)}"><i></i>${s.online ? "Disco collegato" : "Disco scollegato"}</div>`;
+  let html = `<div class="disk ${s.online ? "on" : "off"}" title="${esc(s.root)}"><i></i>${s.online ? tr("Disco collegato") : tr("Disco scollegato")}</div>`;
   if (j.running) {
     const pct = j.total ? Math.round((j.done / j.total) * 100) : 0;
-    html += `<div class="job"><b>${esc(j.label)}</b><div class="bar"><i style="width:${pct}%"></i></div><small>${j.total ? (j.phase === "copy" ? `${fmt.bytes(j.done)} di ${fmt.bytes(j.total)}` : `${fmt.num(j.done)} di ${fmt.num(j.total)}`) : ""}${j.eta ? " · " + fmt.eta(j.eta) : ""}</small></div>`;
+    html += `<div class="job"><b>${esc(j.label)}</b><div class="bar"><i style="width:${pct}%"></i></div><small>${j.total ? (j.phase === "copy" ? fmt.of(j.done, j.total, fmt.bytes) : fmt.of(j.done, j.total)) : ""}${j.eta ? " · " + fmt.eta(j.eta) : ""}</small></div>`;
   } else if (s.online && s.counts.pending) {
-    html += `<button class="btn small" id="side-index">${icon("refresh", 14)} Analizza ${fmt.num(s.counts.pending)} nuovi</button>`;
+    html += `<button class="btn small" id="side-index">${icon("refresh", 14)} ${tr("Analizza {n} nuovi", { n: fmt.num(s.counts.pending) })}</button>`;
   } else if (s.online) {
-    html += `<button class="btn small ghost" id="side-index">${icon("refresh", 14)} Aggiorna libreria</button>`;
+    html += `<button class="btn small ghost" id="side-index">${icon("refresh", 14)} ${tr("Aggiorna libreria")}</button>`;
   }
-  html += `<small class="muted">${fmt.num(s.counts.photos)} foto · ${fmt.num(s.counts.videos)} video</small>`;
+  html += `<small class="muted">${fmt.plural(s.counts.photos, "foto", "foto")} · ${fmt.plural(s.counts.videos, "video", "video")}</small>`;
   el.innerHTML = html;
   const b = $("#side-index"); if (b) b.onclick = ctx.startIndex;
 }
@@ -363,7 +369,7 @@ function paintStatus() {
     status = await api.get("/api/status");
     await loadLibrary();
   } catch (e) {
-    view.innerHTML = `<div class="page-head"><div><h1>Impossibile caricare la libreria</h1><p class="muted">${esc(e.message)}</p></div></div>`;
+    view.innerHTML = `<div class="page-head"><div><h1>${tr("Impossibile caricare la libreria")}</h1><p class="muted">${esc(e.message)}</p></div></div>`;
   }
   lastVersion = status?.version ?? null; lastRunning = !!status?.job.running; lastReload = Date.now();
   await route();

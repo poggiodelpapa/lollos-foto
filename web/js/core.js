@@ -1,4 +1,6 @@
 // Fondamenta condivise: DOM, API, libreria in memoria, formati, icone, dialoghi.
+import { locale, plural, tr } from "./i18n.js";
+export { locale, tr };
 
 export const $ = (sel, el = document) => el.querySelector(sel);
 export const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -80,12 +82,13 @@ export const selection = {
 // ---------------------------------------------------------------- formati
 const utc = { timeZone: "UTC" };
 const F = {
-  day: new Intl.DateTimeFormat("it-IT", { ...utc, weekday: "short", day: "numeric", month: "long" }),
-  dayYear: new Intl.DateTimeFormat("it-IT", { ...utc, weekday: "short", day: "numeric", month: "long", year: "numeric" }),
-  full: new Intl.DateTimeFormat("it-IT", { ...utc, weekday: "long", day: "numeric", month: "long", year: "numeric" }),
-  time: new Intl.DateTimeFormat("it-IT", { ...utc, hour: "2-digit", minute: "2-digit" }),
-  month: new Intl.DateTimeFormat("it-IT", { ...utc, month: "long", year: "numeric" }),
-  num: new Intl.NumberFormat("it-IT"),
+  day: new Intl.DateTimeFormat(locale, { ...utc, weekday: "short", day: "numeric", month: "long" }),
+  dayYear: new Intl.DateTimeFormat(locale, { ...utc, weekday: "short", day: "numeric", month: "long", year: "numeric" }),
+  full: new Intl.DateTimeFormat(locale, { ...utc, weekday: "long", day: "numeric", month: "long", year: "numeric" }),
+  time: new Intl.DateTimeFormat(locale, { ...utc, hour: "2-digit", minute: "2-digit" }),
+  month: new Intl.DateTimeFormat(locale, { ...utc, month: "long", year: "numeric" }),
+  short: new Intl.DateTimeFormat(locale, { ...utc, day: "2-digit", month: "2-digit" }),
+  num: new Intl.NumberFormat(locale),
 };
 const thisYear = new Date().getFullYear();
 export const fmt = {
@@ -94,17 +97,20 @@ export const fmt = {
   time: (ts) => F.time.format(new Date(ts * 1000)),
   month: (ts) => F.month.format(new Date(ts * 1000)),
   year: (ts) => new Date(ts * 1000).getUTCFullYear(),
+  short: (ts) => F.short.format(new Date(ts * 1000)),
   num: (n) => F.num.format(n),
   bytes(b) {
     if (!b) return "0 B";
     const u = ["B", "KB", "MB", "GB", "TB"]; const i = Math.min(u.length - 1, Math.floor(Math.log(b) / Math.log(1024)));
-    return (b / 1024 ** i).toLocaleString("it-IT", { maximumFractionDigits: i > 1 ? 1 : 0 }) + " " + u[i];
+    return (b / 1024 ** i).toLocaleString(locale, { maximumFractionDigits: i > 1 ? 1 : 0 }) + " " + u[i];
   },
   dur(s) { s = Math.round(s); const m = Math.floor(s / 60); return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${m}:${String(s % 60).padStart(2, "0")}`; },
-  eta(s) { if (s == null) return ""; if (s < 90) return "meno di 2 minuti"; if (s < 3600) return `circa ${Math.round(s / 60)} minuti`; return `circa ${(s / 3600).toLocaleString("it-IT", { maximumFractionDigits: 1 })} ore`; },
+  eta(s) { if (s == null) return ""; if (s < 90) return tr("meno di 2 minuti"); if (s < 3600) return tr("circa {n} minuti", { n: Math.round(s / 60) }); return tr("circa {n} ore", { n: (s / 3600).toLocaleString(locale, { maximumFractionDigits: 1 }) }); },
+  // avanzamento: "120 di 3.400"
+  of: (done, total, show = fmt.num) => tr("{done} di {total}", { done: show(done), total: show(total) }),
   // data reale (non di scatto): giorno e mese, con l'anno solo se diverso da quello in corso
-  dayMonth(ts) { const d = new Date(ts * 1000); return d.toLocaleDateString("it-IT", { day: "numeric", month: "long", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) }); },
-  plural: (n, one, many) => `${F.num.format(n)} ${n === 1 ? one : many}`,
+  dayMonth(ts) { const d = new Date(ts * 1000); return d.toLocaleDateString(locale, { day: "numeric", month: "long", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) }); },
+  plural: (n, one, many) => `${F.num.format(n)} ${plural(n, one, many)}`,
 };
 
 // ---------------------------------------------------------------- icone (tratto, stile unico)
@@ -200,21 +206,21 @@ export function dialog({ title, body, actions = [{ label: "OK", value: true, pri
   });
 }
 
-export async function prompt(title, { value = "", label = "", confirm = "Salva", placeholder = "" } = {}) {
+export async function prompt(title, { value = "", label = "", confirm = tr("Salva"), placeholder = "" } = {}) {
   const input = h("input", { class: "input", type: "text", value, placeholder });
   const form = h("form", { onsubmit: (e) => { e.preventDefault(); form.closest(".dialog").querySelector(".btn.primary").click(); } },
     label ? h("label", { class: "field-label" }, label) : null, input);
-  const ok = await dialog({ title, body: form, actions: [{ label: "Annulla", value: null }, { label: confirm, value: () => input.value.trim(), primary: true }] });
+  const ok = await dialog({ title, body: form, actions: [{ label: tr("Annulla"), value: null }, { label: confirm, value: () => input.value.trim(), primary: true }] });
   return ok || null;
 }
 
 // riquadro del link con il pulsante Copia in evidenza (anche in Impostazioni → Condivisioni)
 export function linkBox(link) {
-  const copy = h("button", { class: "btn primary", html: `${icon("copy", 16)}<span>Copia</span>` });
+  const copy = h("button", { class: "btn primary", html: `${icon("copy", 16)}<span>${tr("Copia")}</span>` });
   copy.onclick = async () => {
     try { await navigator.clipboard.writeText(link); } catch { const t = h("textarea", {}, link); document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); }
-    copy.innerHTML = `${icon("check", 16)}<span>Copiato</span>`;
-    setTimeout(() => (copy.innerHTML = `${icon("copy", 16)}<span>Copia</span>`), 2200);
+    copy.innerHTML = `${icon("check", 16)}<span>${tr("Copiato")}</span>`;
+    setTimeout(() => (copy.innerHTML = `${icon("copy", 16)}<span>${tr("Copia")}</span>`), 2200);
   };
   return h("div", { class: "share-link" }, h("code", { title: link }, link.replace(/^https:\/\/(www\.)?/, "")), copy);
 }

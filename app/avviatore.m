@@ -18,6 +18,19 @@
 @end
 #endif
 
+// Lingua: quella scelta nelle Impostazioni di Lollos, altrimenti la prima tra le preferite del Mac che l'app conosce;
+// per tutte le altre l'inglese (come lollos/i18n.py)
+static BOOL inglese;
+static NSString *T(NSString *it, NSString *en) { return inglese ? en : it; }
+static void scegliLingua(NSString *scelta) {
+    if ([@[@"it", @"en"] containsObject:scelta ?: @""]) { inglese = [scelta isEqual:@"en"]; return; }
+    inglese = YES;
+    for (NSString *l in NSLocale.preferredLanguages) {
+        if ([l hasPrefix:@"it"]) { inglese = NO; return; }
+        if ([l hasPrefix:@"en"]) return;
+    }
+}
+
 @interface Avviatore : NSObject <NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate>
 @end
 
@@ -172,7 +185,7 @@
 - (void)downloadDidFinish:(WKDownload *)d { [NSApp requestUserAttention:NSInformationalRequest]; }
 
 - (void)download:(WKDownload *)d didFailWithError:(NSError *)e resumeData:(NSData *)x {
-    [self avviso:@"Salvataggio non riuscito" testo:e.localizedDescription];
+    [self avviso:T(@"Salvataggio non riuscito", @"Could not save") testo:e.localizedDescription];
 }
 
 // ---- comandi dei menu
@@ -188,6 +201,7 @@
 // ------------------------------------------------------------------ avvio
 
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
+    scegliLingua(nil);
     [self creaMenu];
     signal(SIGTERM, SIG_IGN);
     _sigterm = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, SIGTERM, 0, dispatch_get_main_queue());
@@ -207,20 +221,26 @@
     NSArray *dentro = [NSFileManager.defaultManager contentsOfDirectoryAtPath:_progetto error:&err];
     if (!dentro) {
         BOOL negato = err.code == NSFileReadNoPermissionError;
-        [self avviso:negato ? @"Manca il permesso per la cartella Documenti" : @"Non trovo la cartella di Lollos Foto"
-               testo:negato ? @"Attivalo in Impostazioni di Sistema → Privacy e sicurezza → File e cartelle → Lollos Foto, poi riapri l'app."
-                            : [NSString stringWithFormat:@"Dovrebbe essere in:\n%@\n\nSe l'hai spostata, apri app/crea-app.sh dalla nuova posizione per ricreare l'app.", _progetto]];
+        [self avviso:negato ? T(@"Manca il permesso per la cartella Documenti", @"No permission for the Documents folder")
+                            : T(@"Non trovo la cartella di Lollos Foto", @"The Lollos Foto folder cannot be found")
+               testo:negato ? T(@"Attivalo in Impostazioni di Sistema → Privacy e sicurezza → File e cartelle → Lollos Foto, poi riapri l'app.",
+                                @"Turn it on in System Settings → Privacy & Security → Files and Folders → Lollos Foto, then open the app again.")
+                            : [NSString stringWithFormat:T(@"Dovrebbe essere in:\n%@\n\nSe l'hai spostata, apri app/crea-app.sh dalla nuova posizione per ricreare l'app.",
+                                                           @"It should be in:\n%@\n\nIf you moved it, run app/crea-app.sh from the new location to build the app again."), _progetto]];
         _chiudo = YES; [NSApp terminate:nil]; return;
     }
     _python = [_progetto stringByAppendingPathComponent:@".venv/bin/python"];
     if (![NSFileManager.defaultManager isExecutableFileAtPath:_python]) {
-        [self avviso:@"Ambiente Python da preparare" testo:@"Apri una volta avvia.command nella cartella del progetto: lo prepara da solo. Poi riapri l'app."];
+        [self avviso:T(@"Ambiente Python da preparare", @"The Python environment is not ready")
+               testo:T(@"Apri una volta avvia.command nella cartella del progetto: lo prepara da solo. Poi riapri l'app.",
+                       @"Open avvia.command in the project folder once: it sets everything up. Then open the app again.")];
         _chiudo = YES; [NSApp terminate:nil]; return;
     }
     NSInteger porta = 8377;
     NSData *c = [NSData dataWithContentsOfFile:[_dati stringByAppendingPathComponent:@"config.json"]];
     id cfg = c ? [NSJSONSerialization JSONObjectWithData:c options:0 error:nil] : nil;
     if ([cfg isKindOfClass:NSDictionary.class] && [cfg[@"port"] integerValue] > 0) porta = [cfg[@"port"] integerValue];
+    if ([cfg isKindOfClass:NSDictionary.class] && [cfg[@"language"] isKindOfClass:NSString.class]) { scegliLingua(cfg[@"language"]); [self creaMenu]; }
     _url = [NSURL URLWithString:[NSString stringWithFormat:@"http://127.0.0.1:%ld/", (long)porta]];
 
     [self stato:2 fatto:^(NSDictionary *s) {
@@ -252,7 +272,7 @@
     _server.terminationHandler = ^(NSTask *t) { dispatch_async(dispatch_get_main_queue(), ^{ [io serverFinito]; }); };
     NSError *err = nil;
     if (![_server launchAndReturnError:&err]) {
-        [self avviso:@"Lollos Foto non è partito" testo:err.localizedDescription];
+        [self avviso:T(@"Lollos Foto non è partito", @"Lollos Foto did not start") testo:err.localizedDescription];
         _server = nil; _chiudo = YES; [NSApp terminate:nil]; return;
     }
     // un'analisi lunga non deve rallentare solo perché l'app è in secondo piano
@@ -275,8 +295,8 @@
 - (void)serverFinito {
     if (_chiudo) return;
     _chiudo = YES;
-    [self avviso:_pronto ? @"Lollos Foto si è fermato" : @"Lollos Foto non è partito"
-           testo:[NSString stringWithFormat:@"%@\n\nDettagli in %@", self.codaLog, self.fileLog]];
+    [self avviso:_pronto ? T(@"Lollos Foto si è fermato", @"Lollos Foto has stopped") : T(@"Lollos Foto non è partito", @"Lollos Foto did not start")
+           testo:[NSString stringWithFormat:T(@"%@\n\nDettagli in %@", @"%@\n\nDetails in %@"), self.codaLog, self.fileLog]];
     [NSApp terminate:nil];
 }
 
@@ -298,10 +318,11 @@
     [self stato:2 fatto:^(NSDictionary *s) {
         if ([s[@"job"] isKindOfClass:NSDictionary.class] && [s[@"job"][@"running"] boolValue]) {
             NSAlert *d = [NSAlert new];
-            d.messageText = @"Lollos Foto sta ancora lavorando";
-            d.informativeText = @"C'è un'analisi o un import in corso. Se esci si interrompe: le foto già fatte restano, e la prossima volta si riprende da lì.";
-            [d addButtonWithTitle:@"Continua a lavorare"];
-            [d addButtonWithTitle:@"Esci lo stesso"];
+            d.messageText = T(@"Lollos Foto sta ancora lavorando", @"Lollos Foto is still working");
+            d.informativeText = T(@"C'è un'analisi o un import in corso. Se esci si interrompe: le foto già fatte restano, e la prossima volta si riprende da lì.",
+                                  @"Photos are being analysed or imported. If you quit, this stops: the photos already done are kept, and next time it resumes from there.");
+            [d addButtonWithTitle:T(@"Continua a lavorare", @"Keep working")];
+            [d addButtonWithTitle:T(@"Esci lo stesso", @"Quit anyway")];
             [NSApp activateIgnoringOtherApps:YES];
             if ([d runModal] == NSAlertFirstButtonReturn) { [NSApp replyToApplicationShouldTerminate:NO]; return; }
         }
@@ -329,36 +350,36 @@
 - (void)creaMenu {
     NSApp.mainMenu = [NSMenu new];
     NSMenu *m = [self menu:@"Lollos Foto"];
-    [m addItemWithTitle:@"Nascondi Lollos Foto" action:@selector(hide:) keyEquivalent:@"h"];
+    [m addItemWithTitle:T(@"Nascondi Lollos Foto", @"Hide Lollos Foto") action:@selector(hide:) keyEquivalent:@"h"];
     [m addItem:NSMenuItem.separatorItem];
-    [m addItemWithTitle:@"Esci da Lollos Foto" action:@selector(terminate:) keyEquivalent:@"q"];
+    [m addItemWithTitle:T(@"Esci da Lollos Foto", @"Quit Lollos Foto") action:@selector(terminate:) keyEquivalent:@"q"];
 
-    m = [self menu:@"Modifica"];
-    [m addItemWithTitle:@"Annulla" action:@selector(undo:) keyEquivalent:@"z"];
-    [m addItemWithTitle:@"Ripristina" action:@selector(redo:) keyEquivalent:@"Z"];
+    m = [self menu:T(@"Modifica", @"Edit")];
+    [m addItemWithTitle:T(@"Annulla", @"Undo") action:@selector(undo:) keyEquivalent:@"z"];
+    [m addItemWithTitle:T(@"Ripristina", @"Redo") action:@selector(redo:) keyEquivalent:@"Z"];
     [m addItem:NSMenuItem.separatorItem];
-    [m addItemWithTitle:@"Taglia" action:@selector(cut:) keyEquivalent:@"x"];
-    [m addItemWithTitle:@"Copia" action:@selector(copy:) keyEquivalent:@"c"];
-    [m addItemWithTitle:@"Incolla" action:@selector(paste:) keyEquivalent:@"v"];
-    [m addItemWithTitle:@"Seleziona tutto" action:@selector(selectAll:) keyEquivalent:@"a"];
+    [m addItemWithTitle:T(@"Taglia", @"Cut") action:@selector(cut:) keyEquivalent:@"x"];
+    [m addItemWithTitle:T(@"Copia", @"Copy") action:@selector(copy:) keyEquivalent:@"c"];
+    [m addItemWithTitle:T(@"Incolla", @"Paste") action:@selector(paste:) keyEquivalent:@"v"];
+    [m addItemWithTitle:T(@"Seleziona tutto", @"Select All") action:@selector(selectAll:) keyEquivalent:@"a"];
 
-    m = [self menu:@"Vista"];
-    [m addItemWithTitle:@"Indietro" action:@selector(indietro:) keyEquivalent:@"["].target = self;
-    [m addItemWithTitle:@"Avanti" action:@selector(avanti:) keyEquivalent:@"]"].target = self;
-    [m addItemWithTitle:@"Ricarica" action:@selector(ricarica:) keyEquivalent:@"r"].target = self;
+    m = [self menu:T(@"Vista", @"View")];
+    [m addItemWithTitle:T(@"Indietro", @"Back") action:@selector(indietro:) keyEquivalent:@"["].target = self;
+    [m addItemWithTitle:T(@"Avanti", @"Forward") action:@selector(avanti:) keyEquivalent:@"]"].target = self;
+    [m addItemWithTitle:T(@"Ricarica", @"Reload") action:@selector(ricarica:) keyEquivalent:@"r"].target = self;
     [m addItem:NSMenuItem.separatorItem];
-    [m addItemWithTitle:@"Ingrandisci" action:@selector(ingrandisci:) keyEquivalent:@"+"].target = self;
-    [m addItemWithTitle:@"Riduci" action:@selector(riduci:) keyEquivalent:@"-"].target = self;
-    [m addItemWithTitle:@"Dimensione normale" action:@selector(normale:) keyEquivalent:@"0"].target = self;
+    [m addItemWithTitle:T(@"Ingrandisci", @"Zoom In") action:@selector(ingrandisci:) keyEquivalent:@"+"].target = self;
+    [m addItemWithTitle:T(@"Riduci", @"Zoom Out") action:@selector(riduci:) keyEquivalent:@"-"].target = self;
+    [m addItemWithTitle:T(@"Dimensione normale", @"Actual Size") action:@selector(normale:) keyEquivalent:@"0"].target = self;
     [m addItem:NSMenuItem.separatorItem];
-    [m addItemWithTitle:@"Schermo intero" action:@selector(toggleFullScreen:) keyEquivalent:@"f"].keyEquivalentModifierMask =
+    [m addItemWithTitle:T(@"Schermo intero", @"Full Screen") action:@selector(toggleFullScreen:) keyEquivalent:@"f"].keyEquivalentModifierMask =
         NSEventModifierFlagCommand | NSEventModifierFlagControl;
-    [m addItemWithTitle:@"Apri nel browser" action:@selector(nelBrowser:) keyEquivalent:@""].target = self;
+    [m addItemWithTitle:T(@"Apri nel browser", @"Open in Browser") action:@selector(nelBrowser:) keyEquivalent:@""].target = self;
 
-    m = [self menu:@"Finestra"];
+    m = [self menu:T(@"Finestra", @"Window")];
     [m addItemWithTitle:@"Lollos Foto" action:@selector(apri:) keyEquivalent:@"1"].target = self;
-    [m addItemWithTitle:@"Contrai" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
-    [m addItemWithTitle:@"Chiudi" action:@selector(performClose:) keyEquivalent:@"w"];
+    [m addItemWithTitle:T(@"Contrai", @"Minimise") action:@selector(performMiniaturize:) keyEquivalent:@"m"];
+    [m addItemWithTitle:T(@"Chiudi", @"Close") action:@selector(performClose:) keyEquivalent:@"w"];
 }
 
 #ifdef PROVA  // solo per le prove: esegue passi JavaScript nella finestra e salva un'immagine per passo

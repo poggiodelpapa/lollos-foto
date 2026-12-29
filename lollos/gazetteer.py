@@ -13,11 +13,12 @@ import zipfile
 
 import numpy as np
 
-from . import config, db
+from . import config, db, i18n
 
 COUNTRY_DIR = config.GEO_DIR / "paesi"
 
-# codice GeoNames -> (etichetta, raggio in km entro cui una foto "è lì")
+# codice GeoNames -> (tipo, raggio in km entro cui una foto "è lì"). Il tipo è salvato così nel database;
+# all'interfaccia arriva tradotto (kind_label)
 KINDS: dict[str, tuple[str, float]] = {
     "PPLX": ("quartiere", 1.1), "ADM5": ("quartiere", 1.2),
     "RSTN": ("stazione", 0.45), "MTRO": ("metro", 0.3), "STNB": ("stazione", 0.3), "AIRP": ("aeroporto", 1.5),
@@ -61,7 +62,7 @@ def _download(cc: str) -> bool:
         tmp.replace(dest)
         return True
     except Exception as e:  # noqa: BLE001  (senza internet si riprova al prossimo aggiornamento)
-        print(f"Dati dei luoghi per {cc} non scaricati: {e}")
+        print(i18n.t("Dati dei luoghi per {cc} non scaricati: {error}", cc=cc, error=e))
         return False
 
 
@@ -216,6 +217,7 @@ def _all() -> list[dict]:
         ensure_table()
         rows = [dict(r) for r in db.connect().execute("SELECT * FROM pois")]
         for r in rows:
+            r["kind_label"] = i18n.t(r["kind"])
             r["alts"] = r["names"].split("|")
             r["norms"] = [norm(a) for a in r["alts"]]
         _cache["rows"] = rows
@@ -240,7 +242,7 @@ def find(tokens: list[str], limit: int = 6) -> list[dict]:
                 if best is None or extra < best[0]:
                     best = (extra, alt)
         if best:
-            hits.append({**{k: r[k] for k in ("id", "name", "kind", "code", "lat", "lon", "radius", "cc", "count")},
+            hits.append({**{k: r[k] for k in ("id", "name", "kind", "kind_label", "code", "lat", "lon", "radius", "cc", "count")},
                          "label": best[1], "extra": best[0]})
     # prima le corrispondenze esatte, poi i luoghi con più foto; i nomi doppi vicini si fondono
     hits.sort(key=lambda h: (h["extra"] > 0, -h["count"]))
@@ -277,7 +279,7 @@ def top(limit: int = 60) -> list[dict]:
     for r in rows:
         if any(_km(o["lat"], o["lon"], r["lat"], r["lon"]) < 0.15 for o in out):
             continue  # stesso posto con un altro nome
-        out.append({k: r[k] for k in ("id", "name", "kind", "lat", "lon", "radius", "cc", "count")})
+        out.append({k: r[k] for k in ("id", "name", "kind_label", "lat", "lon", "radius", "cc", "count")})
         if len(out) >= limit:
             break
     return out

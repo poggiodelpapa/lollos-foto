@@ -1,5 +1,5 @@
 // Visualizzatore a schermo intero: zoom, video, Motion Photo, presentazione, pannello info.
-import { L, $, h, api, fmt, icon, toast, dialog, esc, subtypeIs, dayHash as dayHashOf } from "./core.js";
+import { L, $, h, api, fmt, icon, toast, dialog, esc, subtypeIs, dayHash as dayHashOf, locale, tr } from "./core.js";
 import { openEditor } from "./editor.js";
 import { geometry, openPano } from "./pano.js";
 import { openPlayer } from "./player.js";
@@ -143,21 +143,21 @@ function build() {
   root.innerHTML = `
     <div class="v-stage">
       <div class="v-media"></div>
-      <button class="v-nav prev" aria-label="Precedente">${icon("left", 28)}</button>
-      <button class="v-nav next" aria-label="Successiva">${icon("right", 28)}</button>
+      <button class="v-nav prev" aria-label="${tr("Precedente")}">${icon("left", 28)}</button>
+      <button class="v-nav next" aria-label="${tr("Successiva")}">${icon("right", 28)}</button>
       <div class="v-top">
-        <button class="v-btn" data-a="close" title="Chiudi (Esc)">${icon("back", 22)}</button>
-        <button class="v-title" data-a="date" title="Vai a questo giorno nella timeline"></button>
+        <button class="v-btn" data-a="close" title="${tr("Chiudi (Esc)")}">${icon("back", 22)}</button>
+        <button class="v-title" data-a="date" title="${tr("Vai a questo giorno nella timeline")}"></button>
         <span class="v-count"></span>
-        <div class="v-versions" role="group" aria-label="Versioni dello stesso scatto" hidden></div>
+        <div class="v-versions" role="group" aria-label="${tr("Versioni dello stesso scatto")}" hidden></div>
         <span class="v-spacer"></span>
-        <button class="v-btn wide" data-a="pano" title="Guardati intorno: trascina, rotella per lo zoom (P)" hidden>${icon("pano", 18)} Panorama</button>
-        <button class="v-btn wide" data-a="motion" title="Riproduci Motion Photo" hidden>${icon("play", 16)} Motion</button>
-        <button class="v-btn" data-a="slide" title="Presentazione (Spazio)">${icon("play", 20)}</button>
-        <button class="v-btn" data-a="edit" title="Modifica (salva una copia)">${icon("settings", 20)}</button>
-        <button class="v-btn" data-a="fav" title="Preferito (F)">${icon("heart", 20)}</button>
-        <button class="v-btn" data-a="reveal" title="Mostra nel Finder">${icon("folder", 20)}</button>
-        <button class="v-btn" data-a="info" title="Informazioni (I)">${icon("info", 20)}</button>
+        <button class="v-btn wide" data-a="pano" title="${tr("Guardati intorno: trascina, rotella per lo zoom (P)")}" hidden>${icon("pano", 18)} ${tr("Panorama")}</button>
+        <button class="v-btn wide" data-a="motion" title="${tr("Riproduci Motion Photo")}" hidden>${icon("play", 16)} Motion</button>
+        <button class="v-btn" data-a="slide" title="${tr("Presentazione (Spazio)")}">${icon("play", 20)}</button>
+        <button class="v-btn" data-a="edit" title="${tr("Modifica (salva una copia)")}">${icon("settings", 20)}</button>
+        <button class="v-btn" data-a="fav" title="${tr("Preferito (F)")}">${icon("heart", 20)}</button>
+        <button class="v-btn" data-a="reveal" title="${tr("Mostra nel Finder")}">${icon("folder", 20)}</button>
+        <button class="v-btn" data-a="info" title="${tr("Informazioni (I)")}">${icon("info", 20)}</button>
       </div>
       <div class="v-note" hidden></div>
       <div class="v-strip" hidden><div class="v-strip-track"></div></div>
@@ -359,7 +359,7 @@ function show(pos) {
   $(".v-nav.prev", root).hidden = pos === 0;
   $(".v-nav.next", root).hidden = pos === S.items.length - 1;
   $(".v-title", root).textContent = L.t[i] ? `${fmt.day(L.t[i])} · ${fmt.time(L.t[i])}` : "";
-  $(".v-count", root).textContent = S.items.length > 1 ? `${fmt.num(pos + 1)} di ${fmt.num(S.items.length)}` : "";
+  $(".v-count", root).textContent = S.items.length > 1 ? fmt.of(pos + 1, S.items.length) : "";
   renderStrip();
   $('[data-a="fav"]', root).classList.toggle("on", !!L.f[i]);
   $('[data-a="fav"]', root).innerHTML = icon("heart", 20, !!L.f[i]);
@@ -382,7 +382,7 @@ function show(pos) {
   }).catch((e) => {
     if (!S || token !== S.token) return;
     $(".v-info", root).classList.remove("stale");
-    if (S.info) $(".v-info", root).innerHTML = `<div class="i-head"><h2>Informazioni</h2><button class="v-btn dark" data-a="info" aria-label="Chiudi">${icon("x", 20)}</button></div><p class="muted">Dati non disponibili (${esc(e.message)}).</p>`;
+    if (S.info) $(".v-info", root).innerHTML = `<div class="i-head"><h2>${tr("Informazioni")}</h2><button class="v-btn dark" data-a="info" aria-label="${tr("Chiudi")}">${icon("x", 20)}</button></div><p class="muted">${tr("Dati non disponibili ({error}).", { error: esc(e.message) })}</p>`;
   });
   // precarica la prossima
   const nx = S.items[pos + 1];
@@ -391,7 +391,7 @@ function show(pos) {
 
 async function reveal() {
   try { await api.post(`/api/reveal/${S.override ?? L.id[cur()]}`); }
-  catch (e) { toast(e.message || "Impossibile aprire il Finder"); }
+  catch (e) { toast(e.message || tr("Impossibile aprire il Finder")); }
 }
 
 function note(text) { const n = $(".v-note", root); n.textContent = text; n.hidden = false; }
@@ -403,9 +403,9 @@ async function missingNote(d, token) {
   if (!S || token !== S.token) return;
   d.online = online;
   note(online
-    ? "Questo file non c'è più sul disco: è stato cancellato o spostato. Lo tolgo dalla libreria; qui vedi l'anteprima rimasta sul Mac."
-    : d.kind === "video" ? "Hard disk scollegato: questo è solo un fotogramma. Il video si vede collegando il disco."
-    : "Hard disk scollegato: vedo solo l'anteprima salvata sul Mac.");
+    ? tr("Questo file non c'è più sul disco: è stato cancellato o spostato. Lo tolgo dalla libreria; qui vedi l'anteprima rimasta sul Mac.")
+    : d.kind === "video" ? tr("Hard disk scollegato: questo è solo un fotogramma. Il video si vede collegando il disco.")
+    : tr("Hard disk scollegato: vedo solo l'anteprima salvata sul Mac."));
 }
 
 // ---------------------------------------------------------------- striscia di miniature
@@ -426,7 +426,7 @@ function renderStrip() {
     let html = '<i class="v-pad"></i>';
     for (let p = S.stripFrom; p <= S.stripTo; p++) {
       const i = S.items[p], r = Math.min(1.6, Math.max(0.62, L.w[i] / L.h[i] || 1.33));
-      html += `<button class="v-thumb" data-strip="${p}" style="aspect-ratio:${r.toFixed(3)}" aria-label="Foto ${p + 1}">` +
+      html += `<button class="v-thumb" data-strip="${p}" style="aspect-ratio:${r.toFixed(3)}" aria-label="${tr("Foto {n}", { n: p + 1 })}">` +
         (L.th[i] ? `<img src="/api/thumb/${L.id[i]}" alt="" loading="lazy" draggable="false">` : "") +
         (L.k[i] === 1 ? `<span class="v-thumb-play">${icon("play", 9, true)}</span>` : "") + `</button>`;
     }
@@ -502,7 +502,7 @@ function showImage(id, hasThumb) {
   big.onerror = () => {
     if (!S || token !== S.token) return;
     img.classList.remove("loading");
-    if (!hasThumb && $(".v-note", root).hidden) note("Anteprima non disponibile: collega l'hard disk.");
+    if (!hasThumb && $(".v-note", root).hidden) note(tr("Anteprima non disponibile: collega l'hard disk."));
   };
   big.src = `/api/preview/${id}`;
 }
@@ -510,7 +510,7 @@ function showImage(id, hasThumb) {
 function playVideo(id, hasThumb) {
   const token = S.token, mine = () => S && token === S.token;
   // alcuni video vanno prima adattati sul Mac (audio che il browser non legge): qualche secondo, la prima volta
-  const wait = setTimeout(() => { if (mine()) note("Preparo il video…"); }, 1500);
+  const wait = setTimeout(() => { if (mine()) note(tr("Preparo il video…")); }, 1500);
   let converted = false;
   openIn({
     src: `/api/video/${id}`, poster: hasThumb ? `/api/thumb/${id}` : null, onFullscreen: toggleFullscreen,
@@ -522,13 +522,13 @@ function playVideo(id, hasThumb) {
       if (!mine()) return;
       if (d?.available && !converted) {
         converted = true;
-        note("Converto il video in un formato leggibile (una volta sola)…");
+        note(tr("Converto il video in un formato leggibile (una volta sola)…"));
         player.load(`/api/playable/${id}`);
         return;
       }
       // niente da riprodurre: resta il fotogramma, da guardare e ingrandire come una foto
       closePlayer();
-      if (d && !d.available) missingNote(d, token); else note("Impossibile riprodurre questo video.");
+      if (d && !d.available) missingNote(d, token); else note(tr("Impossibile riprodurre questo video."));
       showImage(id, hasThumb);
     },
   });
@@ -552,7 +552,7 @@ function toggleMotion() {
   S.scale = 1; applyZoom();
   openIn({
     src: `/api/motion/${L.id[cur()]}`, loop: true, bar: false, onTap: closePlayer,
-    onError: () => { closePlayer(); toast("Video della Motion Photo non disponibile (serve l'hard disk)"); },
+    onError: () => { closePlayer(); toast(tr("Video della Motion Photo non disponibile (serve l'hard disk)")); },
   });
   $('[data-a="motion"]', root).classList.add("on");
 }
@@ -733,11 +733,11 @@ function toggleInfo() {
 
 function edit() {
   const d = active();
-  if (!d) return toast("Un attimo, sto ancora caricando i dati della foto");
+  if (!d) return toast(tr("Un attimo, sto ancora caricando i dati della foto"));
   // piena risoluzione se il disco è collegato e il browser sa leggere il formato; altrimenti l'anteprima
   const direct = d.available && d.kind === "image" && ["jpg", "jpeg", "png", "webp"].includes(d.ext);
   openEditor({ id: d.id, name: d.name, src: direct ? `/api/original/${d.id}` : `/api/preview/${d.id}`,
-    note: direct ? "" : d.available ? "Per i RAW lavoro sull'anteprima sviluppata (2560 px)." : "Disco scollegato: lavoro sull'anteprima (2560 px)." });
+    note: direct ? "" : d.available ? tr("Per i RAW lavoro sull'anteprima sviluppata (2560 px).") : tr("Disco scollegato: lavoro sull'anteprima (2560 px).") });
 }
 
 function closePano() {
@@ -770,7 +770,7 @@ async function togglePano() {
   S.pano = openPano(el, {
     sources: [`/api/preview/${id}`, `/api/original/${id}`], // prima l'anteprima, subito; poi la piena risoluzione
     geo: geometry(L.w[i], L.h[i], gpano),
-    onError: () => { closePano(); toast("Vista panoramica non disponibile"); },
+    onError: () => { closePano(); toast(tr("Vista panoramica non disponibile")); },
   });
 }
 
@@ -796,47 +796,47 @@ let miniMap = null;
 
 function renderInfo() {
   const el = $(".v-info", root), d = S.detail;
-  if (!d) { if (!el.children.length) el.innerHTML = `<p class="muted pad">Carico…</p>`; return; }
+  if (!d) { if (!el.children.length) el.innerHTML = `<p class="muted pad">${tr("Carico…")}</p>`; return; }
   const a = active();
   el.classList.remove("stale");
   const ts = d.taken_at ? Date.parse(d.taken_at + "Z") / 1000 : null;
-  const srcNote = { name: "data ricavata dal nome del file", folder: "data ricavata dalla cartella", mtime: "data di modifica del file" }[d.taken_src];
-  const mp = a.width && a.height ? `${((a.width * a.height) / 1e6).toLocaleString("it-IT", { maximumFractionDigits: 1 })} MP · ${a.width} × ${a.height}` : "";
+  const srcNote = { name: tr("data ricavata dal nome del file"), folder: tr("data ricavata dalla cartella"), mtime: tr("data di modifica del file") }[d.taken_src];
+  const mp = a.width && a.height ? `${((a.width * a.height) / 1e6).toLocaleString(locale, { maximumFractionDigits: 1 })} MP · ${a.width} × ${a.height}` : "";
   const cam = [d.make, d.model].filter(Boolean).join(" ").replace(/^(\w+) \1/i, "$1");
   const shot = [d.fnumber ? `ƒ/${d.fnumber}` : "", d.exposure ? (d.exposure >= 1 ? `${d.exposure} s` : `1/${Math.round(1 / d.exposure)} s`) : "", d.focal ? `${Math.round(d.focal * 10) / 10} mm` : "", d.iso ? `ISO ${d.iso}` : ""].filter(Boolean).join(" · ");
   const row = (ic, main, sub) => `<div class="i-row">${icon(ic, 20)}<div><div class="i-main">${main}</div>${sub ? `<div class="i-sub">${sub}</div>` : ""}</div></div>`;
-  let html = `<div class="i-head"><h2>Informazioni</h2><button class="v-btn dark" data-a="info" aria-label="Chiudi">${icon("x", 20)}</button></div>`;
-  if (ts) html += row("calendar", `<a href="#" data-go="${dateHash()}" title="Vai a questo giorno nella timeline">${esc(fmt.full(ts))}</a>`, `${fmt.time(ts)}${srcNote ? " · " + srcNote : ""}`);
+  let html = `<div class="i-head"><h2>${tr("Informazioni")}</h2><button class="v-btn dark" data-a="info" aria-label="${tr("Chiudi")}">${icon("x", 20)}</button></div>`;
+  if (ts) html += row("calendar", `<a href="#" data-go="${dateHash()}" title="${tr("Vai a questo giorno nella timeline")}">${esc(fmt.full(ts))}</a>`, `${fmt.time(ts)}${srcNote ? " · " + srcNote : ""}`);
   html += row("photo", esc(a.name), [mp, fmt.bytes(a.size), d.duration ? fmt.dur(d.duration) : ""].filter(Boolean).join(" · "));
-  html += row("folder", `<a href="#" data-go="#/cartella/${encodeURIComponent(d.folder)}">${esc(d.folder || "Foto")}</a>`, "");
+  html += row("folder", `<a href="#" data-go="#/cartella/${encodeURIComponent(d.folder)}">${esc(d.folder || tr("Foto"))}</a>`, "");
   if (cam) html += row("camera", esc(cam), esc([d.lens, shot].filter(Boolean).join(" · ")));
   if (d.city) html += row("pin", `<a href="#" data-go="#/luogo/city/${encodeURIComponent(d.city + "|" + d.country)}">${esc(d.city)}</a>${d.district ? ` – ${esc(d.district)}` : ""}`, esc([d.admin, d.country].filter(Boolean).join(", ")));
   if (d.lat != null) {
     // indirizzo: compare se è già stato chiesto; altrimenti un pulsante, perché per trovarlo le coordinate
     // di questa foto vanno inviate a OpenStreetMap (solo quando lo premi tu)
     html += d.address
-      ? `<div class="i-addr"><div class="i-addr-text">${d.address.name ? `<b>${esc([d.address.name, d.address.city].filter(Boolean).join(", "))}</b>` : ""}<span>${esc(d.address.text)}</span></div><button class="i-addr-copy" data-copyaddr title="Copia l'indirizzo" aria-label="Copia l'indirizzo">${icon("copy", 14)}</button></div>`
-      : `<button class="i-addr-ask" data-askaddr title="Invia a OpenStreetMap solo le coordinate di questa foto">${icon("search", 14)} Mostra indirizzo</button>`;
+      ? `<div class="i-addr"><div class="i-addr-text">${d.address.name ? `<b>${esc([d.address.name, d.address.city].filter(Boolean).join(", "))}</b>` : ""}<span>${esc(d.address.text)}</span></div><button class="i-addr-copy" data-copyaddr title="${tr("Copia l'indirizzo")}" aria-label="${tr("Copia l'indirizzo")}">${icon("copy", 14)}</button></div>`
+      : `<button class="i-addr-ask" data-askaddr title="${tr("Invia a OpenStreetMap solo le coordinate di questa foto")}">${icon("search", 14)} ${tr("Mostra indirizzo")}</button>`;
     html += `<div class="i-map" id="i-map"></div>`;
   }
   const canAddFace = d.kind !== "video";
   if (d.faces.length || canAddFace) {
-    html += `<h3>Persone</h3><div class="i-faces">` + d.faces.map((f) =>
-      `<div class="face-chip-wrap"><button class="face-chip" data-face="${f.id}" data-person="${f.person_id || ""}" data-named="${f.name ? 1 : ""}" title="${f.name ? "Apri " + esc(f.name) : "Dai un nome"}"><img src="/api/face/${f.id}" alt=""><span>${f.name ? esc(f.name) : f.person_id ? "Senza nome" : "Chi è?"}</span></button>` +
-      `<button class="face-x" data-unface="${f.id}" title="Non è una persona di questa foto" aria-label="Togli">${icon("x", 12)}</button></div>`).join("") +
-      (canAddFace ? `<button class="face-chip face-add" data-addface title="Disegna un riquadro sulla foto attorno alla persona che manca"><span class="face-add-ic">${icon("plus", 24)}</span><span>Aggiungi</span></button>` : "") + `</div>`;
+    html += `<h3>${tr("Persone")}</h3><div class="i-faces">` + d.faces.map((f) =>
+      `<div class="face-chip-wrap"><button class="face-chip" data-face="${f.id}" data-person="${f.person_id || ""}" data-named="${f.name ? 1 : ""}" title="${f.name ? tr("Apri {name}", { name: esc(f.name) }) : tr("Dai un nome")}"><img src="/api/face/${f.id}" alt=""><span>${f.name ? esc(f.name) : f.person_id ? tr("Senza nome") : tr("Chi è?")}</span></button>` +
+      `<button class="face-x" data-unface="${f.id}" title="${tr("Non è una persona di questa foto")}" aria-label="${tr("Togli")}">${icon("x", 12)}</button></div>`).join("") +
+      (canAddFace ? `<button class="face-chip face-add" data-addface title="${tr("Disegna un riquadro sulla foto attorno alla persona che manca")}"><span class="face-add-ic">${icon("plus", 24)}</span><span>${tr("Aggiungi")}</span></button>` : "") + `</div>`;
   }
   if (d.stack.length > 1) {
     const on = S.override ?? d.id;
-    html += `<h3>Versioni dello stesso scatto · ${d.stack.length}</h3><div class="i-versions">` + d.stack.map((v) =>
+    html += `<h3>${tr("Versioni dello stesso scatto")} · ${d.stack.length}</h3><div class="i-versions">` + d.stack.map((v) =>
       `<button class="i-version${v.id === on ? " on" : ""}" data-variant="${v.id}" data-kind="${v.kind}"><span class="i-version-dot"></span><span><b>${esc(v.label || v.name)}</b><small>${esc(v.name)} · ${fmt.bytes(v.size)}</small></span></button>`).join("") + `</div>`;
   }
 
-  if (d.tags?.length) html += `<h3>Categorie</h3><div class="i-stack">` + d.tags.map((t) => `<a class="chip" href="#" data-go="#/cosa/${t.key}">${esc(t.label)}</a>`).join("") + `</div>`;
-  if (d.text) html += `<h3>Testo nella foto</h3><div class="i-text" tabindex="0">${esc(d.text)}</div><div class="i-stack"><button class="chip" data-copytext>${icon("copy", 14)} Copia il testo</button></div>`;
-  if (d.albums.length) html += `<h3>Album</h3><div class="i-stack">` + d.albums.map((a) => `<a class="chip" href="#" data-go="#/album/${a.id}">${esc(a.name)}</a>`).join("") + `</div>`;
-  html += `<div class="i-actions"><button class="btn" data-go="#/simili/${d.id}">${icon("sparkle", 16)} Trova foto simili</button></div>`;
-  if (!d.available) html += `<p class="muted pad">L'originale è sull'hard disk, ora scollegato.</p>`;
+  if (d.tags?.length) html += `<h3>${tr("Categorie")}</h3><div class="i-stack">` + d.tags.map((t) => `<a class="chip" href="#" data-go="#/cosa/${t.key}">${esc(t.label)}</a>`).join("") + `</div>`;
+  if (d.text) html += `<h3>${tr("Testo nella foto")}</h3><div class="i-text" tabindex="0">${esc(d.text)}</div><div class="i-stack"><button class="chip" data-copytext>${icon("copy", 14)} ${tr("Copia il testo")}</button></div>`;
+  if (d.albums.length) html += `<h3>${tr("Album")}</h3><div class="i-stack">` + d.albums.map((a) => `<a class="chip" href="#" data-go="#/album/${a.id}">${esc(a.name)}</a>`).join("") + `</div>`;
+  html += `<div class="i-actions"><button class="btn" data-go="#/simili/${d.id}">${icon("sparkle", 16)} ${tr("Trova foto simili")}</button></div>`;
+  if (!d.available) html += `<p class="muted pad">${tr("L'originale è sull'hard disk, ora scollegato.")}</p>`;
   el.innerHTML = html;
   el.onclick = (e) => {
     const g = e.target.closest("[data-go]");
@@ -844,10 +844,10 @@ function renderInfo() {
     if (e.target.closest("[data-askaddr]")) { askAddress(e.target.closest("[data-askaddr]")); return; }
     if (e.target.closest("[data-copyaddr]")) {
       const a = [d.address.name, d.address.text].filter(Boolean).join("\n");
-      navigator.clipboard?.writeText(a).then(() => toast("Indirizzo copiato"), () => toast("Copia non riuscita"));
+      navigator.clipboard?.writeText(a).then(() => toast(tr("Indirizzo copiato")), () => toast(tr("Copia non riuscita")));
       return;
     }
-    if (e.target.closest("[data-copytext]")) { navigator.clipboard?.writeText(d.text).then(() => toast("Testo copiato"), () => toast("Copia non riuscita")); return; }
+    if (e.target.closest("[data-copytext]")) { navigator.clipboard?.writeText(d.text).then(() => toast(tr("Testo copiato")), () => toast(tr("Copia non riuscita"))); return; }
     if (e.target.closest("[data-addface]")) { startFaceDraw(); return; }
     const un = e.target.closest("[data-unface]");
     if (un) { removeFace(+un.dataset.unface); return; }
@@ -876,7 +876,7 @@ async function askAddress(btn) {
   if (!d) return;
   btn.disabled = true;
   btn.classList.add("busy");
-  btn.innerHTML = `${icon("search", 14)} Cerco l'indirizzo…`;
+  btn.innerHTML = `${icon("search", 14)} ${tr("Cerco l'indirizzo…")}`;
   try {
     const a = await api.post(`/api/address/${d.id}`);
     if (!S || S.detail !== d) return;
@@ -884,7 +884,7 @@ async function askAddress(btn) {
     renderInfo();
   } catch (e) {
     toast(e.message, 5000);
-    if (btn.isConnected) { btn.disabled = false; btn.classList.remove("busy"); btn.innerHTML = `${icon("search", 14)} Mostra indirizzo`; }
+    if (btn.isConnected) { btn.disabled = false; btn.classList.remove("busy"); btn.innerHTML = `${icon("search", 14)} ${tr("Mostra indirizzo")}`; }
   }
 }
 
@@ -916,11 +916,10 @@ export function baseTiles(opts = {}) {
 
 async function removeFace(faceId) {
   const f = S.detail.faces.find((x) => x.id === faceId);
-  const who = f?.name ? `“${f.name}”` : "questo volto";
-  const ok = await dialog({ title: "Togliere il volto?", body: h("div", {},
+  const ok = await dialog({ title: tr("Togliere il volto?"), body: h("div", {},
     h("div", { class: "face-big" }, h("img", { src: `/api/face/${faceId}`, alt: "" })),
-    h("p", {}, `${who} non comparirà più tra le persone di questa foto. La foto resta com'è.`)),
-    actions: [{ label: "Annulla", value: false }, { label: "Togli", value: true, primary: true }] });
+    h("p", {}, f?.name ? tr("“{name}” non comparirà più tra le persone di questa foto. La foto resta com'è.", { name: f.name }) : tr("Questo volto non comparirà più tra le persone di questa foto. La foto resta com'è."))),
+    actions: [{ label: tr("Annulla"), value: false }, { label: tr("Togli"), value: true, primary: true }] });
   if (!ok) return;
   try {
     await api.post(`/api/faces/${faceId}`, { ignore: true });
@@ -945,14 +944,14 @@ function startFaceDraw() {
   S.scale = 1; S.tx = S.ty = 0; applyZoom(); // si disegna sulla foto intera
   const frame = h("div", { class: "v-draw-frame" });
   for (const f of d.faces) {
-    frame.append(h("div", { class: "v-draw-face", style: box(f) }, h("span", {}, f.name || (f.person_id ? "Senza nome" : "Chi è?"))));
+    frame.append(h("div", { class: "v-draw-face", style: box(f) }, h("span", {}, f.name || (f.person_id ? tr("Senza nome") : tr("Chi è?")))));
   }
   const rect = h("div", { class: "v-draw-rect", hidden: true });
   frame.append(rect);
   const layer = h("div", { class: "v-draw" }, frame,
     h("div", { class: "v-draw-hint" },
-      h("span", {}, "Trascina un riquadro attorno alla persona da aggiungere"),
-      h("button", { class: "btn", onclick: (e) => { e.stopPropagation(); endFaceDraw(); } }, "Annulla")));
+      h("span", {}, tr("Trascina un riquadro attorno alla persona da aggiungere")),
+      h("button", { class: "btn", onclick: (e) => { e.stopPropagation(); endFaceDraw(); } }, tr("Annulla"))));
   $(".v-stage", root).append(layer);
   root.classList.add("drawing");
   S.draw = { layer, frame, rect, img };
@@ -1029,11 +1028,11 @@ async function addFaceDialog(b) {
   const { people } = await api.get("/api/people?hidden=1");
   const named = people.filter((p) => p.name);
   const src = cropPreview(dr.img, b);
-  const input = h("input", { class: "input", type: "text", list: "people-names-add", placeholder: "Nome della persona" });
+  const input = h("input", { class: "input", type: "text", list: "people-names-add", placeholder: tr("Nome della persona") });
   const body = h("div", {},
     src ? h("div", { class: "face-big" }, h("img", { src, alt: "" })) : null,
     input, h("datalist", { id: "people-names-add" }, named.map((p) => h("option", { value: p.name }))));
-  const res = await dialog({ title: "Chi è?", body, actions: [{ label: "Annulla", value: null }, { label: "Aggiungi", value: () => input.value.trim(), primary: true }] });
+  const res = await dialog({ title: tr("Chi è?"), body, actions: [{ label: tr("Annulla"), value: null }, { label: tr("Aggiungi"), value: () => input.value.trim(), primary: true }] });
   if (!S || S.draw !== dr || S.detail !== d) return; // nel frattempo la foto è cambiata
   if (!res) { dr.rect.hidden = true; return; } // annullato: si può disegnare di nuovo
   try {
@@ -1043,18 +1042,18 @@ async function addFaceDialog(b) {
     endFaceDraw();
     S.detail = await api.get(`/api/asset/${d.id}`);
     renderInfo();
-    toast(out.detected ? `Persona aggiunta: ${res}` : `Persona aggiunta: ${res} (volto non riconoscibile, vale solo per questa foto)`, 4000);
+    toast(out.detected ? tr("Persona aggiunta: {name}", { name: res }) : tr("Persona aggiunta: {name} (volto non riconoscibile, vale solo per questa foto)", { name: res }), 4000);
   } catch (e) { toast(e.message, 5000); dr.rect.hidden = true; }
 }
 
 async function nameDialog(faceId, personId) {
   const { people } = await api.get("/api/people?hidden=1");
   const named = people.filter((p) => p.name);
-  const input = h("input", { class: "input", type: "text", list: "people-names", placeholder: "Nome della persona" });
+  const input = h("input", { class: "input", type: "text", list: "people-names", placeholder: tr("Nome della persona") });
   const body = h("div", {},
     h("div", { class: "face-big" }, h("img", { src: `/api/face/${faceId}`, alt: "" })),
     input, h("datalist", { id: "people-names" }, named.map((p) => h("option", { value: p.name }))));
-  const res = await dialog({ title: "Chi è?", body, actions: [{ label: "Annulla", value: null }, { label: "Salva", value: () => input.value.trim(), primary: true }] });
+  const res = await dialog({ title: tr("Chi è?"), body, actions: [{ label: tr("Annulla"), value: null }, { label: tr("Salva"), value: () => input.value.trim(), primary: true }] });
   if (!res) return;
   try {
     const match = named.find((p) => p.name.toLowerCase() === res.toLowerCase());

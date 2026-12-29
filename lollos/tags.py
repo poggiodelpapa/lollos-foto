@@ -108,9 +108,8 @@ def listing() -> list[dict]:
             "  WHERE t2.tag=t.tag AND a2.hidden=0 AND a2.missing=0 AND a2.kind!='video' ORDER BY t2.score DESC LIMIT 1) cover"
             " FROM asset_tags t JOIN assets a ON a.id=t.asset_id WHERE a.hidden=0 AND a.missing=0 AND a.stack_primary=1"
             " GROUP BY t.tag"):
-        c = vocab.BY_KEY.get(r["tag"])
-        if c:
-            out.append({"key": c["key"], "label": c["label"], "group": c["group"], "count": r["count"], "cover": r["cover"]})
+        if r["tag"] in vocab.BY_KEY:
+            out.append({**vocab.describe(r["tag"]), "count": r["count"], "cover": r["cover"]})
     order = {c["key"]: i for i, c in enumerate(vocab.CONCEPTS)}
     out.sort(key=lambda t: order[t["key"]])
     return out
@@ -125,5 +124,5 @@ def ids_for(key: str) -> list[int]:
 
 def of_asset(asset_id: int) -> list[dict]:
     ensure_table()
-    return [{"key": r["tag"], "label": vocab.BY_KEY[r["tag"]]["label"]} for r in db.connect().execute(
+    return [vocab.describe(r["tag"]) for r in db.connect().execute(
         "SELECT tag FROM asset_tags WHERE asset_id=? ORDER BY score DESC", (asset_id,)) if r["tag"] in vocab.BY_KEY]

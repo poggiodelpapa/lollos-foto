@@ -20,6 +20,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import config, db
+from .i18n import t
 
 DOWNLOADS = Path.home() / "Downloads"
 SITE = "https://www.swisstransfer.com/"
@@ -58,7 +59,7 @@ def summary(ids: list[int]) -> dict:
 
 def _safe_name(name: str) -> str:
     name = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", name or "").strip(" .")
-    return re.sub(r"\s+", " ", name)[:80] or "Foto"
+    return re.sub(r"\s+", " ", name)[:80] or t("Foto")
 
 
 def _free_path(base: str) -> Path:
@@ -89,15 +90,15 @@ def _zip_time(r, src: Path) -> tuple:
 def start(ids: list[int], name: str) -> dict:
     with _lock:
         if _state.get("running"):
-            raise RuntimeError("Sto già preparando uno zip")
+            raise RuntimeError(t("Sto già preparando uno zip"))
         rows = _rows(ids)
         if not rows:
-            raise ValueError("Nessun elemento da condividere")
+            raise ValueError(t("Nessun elemento da condividere"))
         if not config.library_online():
-            raise RuntimeError("Collega l'hard disk: servono gli originali")
+            raise RuntimeError(t("Collega l'hard disk: servono gli originali"))
         total = sum(r["size"] or 0 for r in rows)
         if shutil.disk_usage(DOWNLOADS).free < total + (200 << 20):
-            raise RuntimeError("Spazio insufficiente sul Mac per lo zip")
+            raise RuntimeError(t("Spazio insufficiente sul Mac per lo zip"))
         out = _free_path(_safe_name(name))
         _state.clear()
         _state.update(running=True, cancel=False, done=0, total=len(rows), bytes_done=0, bytes_total=total,
@@ -170,17 +171,17 @@ def trash_zip() -> dict:
     Solo lo zip creato da questa condivisione, solo dopo che il link è pronto, e nel Cestino (si può recuperare)."""
     p = Path(_state.get("path") or "")
     if not (_state.get("finished") and _state.get("link")):
-        raise RuntimeError("Lo zip si può togliere solo dopo l'invio")
+        raise RuntimeError(t("Lo zip si può togliere solo dopo l'invio"))
     if not p.exists():
         _state["trashed"] = True
         return status()
     if p.parent != DOWNLOADS or p.suffix != ".zip":
-        raise RuntimeError("Zip non riconosciuto")
+        raise RuntimeError(t("Zip non riconosciuto"))
     import Foundation
     ok, _, err = Foundation.NSFileManager.defaultManager().trashItemAtURL_resultingItemURL_error_(
         Foundation.NSURL.fileURLWithPath_(str(p)), None, None)
     if not ok:
-        raise RuntimeError(f"Non riesco a spostarlo nel Cestino: {err.localizedDescription() if err else 'errore sconosciuto'}")
+        raise RuntimeError(t("Non riesco a spostarlo nel Cestino: {error}", error=err.localizedDescription() if err else "?"))
     _state["trashed"] = True
     return status()
 
@@ -216,12 +217,12 @@ def open_window() -> dict:
     """Apre la finestra "Invia con SwissTransfer" per lo zip appena creato."""
     p = Path(_state.get("path") or "")
     if not _state.get("finished") or not p.exists():
-        raise RuntimeError("Lo zip non c'è più: crealo di nuovo")
+        raise RuntimeError(t("Lo zip non c'è più: crealo di nuovo"))
     proc = _state.get("proc")
     if proc and proc.poll() is None:
         return status()  # già aperta
     if not window_available():
-        raise RuntimeError("Finestra non disponibile su questo Mac")
+        raise RuntimeError(t("Finestra non disponibile su questo Mac"))
     proc = subprocess.Popen(
         [sys.executable, "-m", "lollos.swisswin", "--zip", str(p), "--name", p.stem, "--count", str(_state["total"])],
         cwd=config.PROJECT_DIR, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
@@ -249,11 +250,13 @@ def _listen(proc: subprocess.Popen) -> None:
         _state["window"] = "closed"
 
 
-_MONTHS = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto",
-           "settembre", "ottobre", "novembre", "dicembre"]
+# la pagina di SwissTransfer è in italiano o in inglese, come l'app: bastano le prime tre lettere del mese
+_MONTHS = {w: i + 1 for names in ("gen feb mar apr mag giu lug ago set ott nov dic", "jan feb mar apr may jun jul aug sep oct nov dec")
+           for i, w in enumerate(names.split())}
 
 
 def _parse_date(text: str | None) -> int | None:
+    """La scadenza scritta nella pagina: "18.11.2026", "18 nov 2026", "Nov 18, 2026"."""
     if not text:
         return None
     m = re.search(r"(\d{1,2})[./](\d{1,2})[./](\d{4})", text)
@@ -261,11 +264,10 @@ def _parse_date(text: str | None) -> int | None:
         if m:
             d = datetime(int(m[3]), int(m[2]), int(m[1]), 23, 59)
         else:
-            m = re.search(r"(\d{1,2})\s+([a-z]{3})[a-z]*\.?\s+(\d{4})", text.lower())  # "18 nov 2026", "18 novembre 2026"
-            months = [x[:3] for x in _MONTHS]
-            if not m or m[2] not in months:
+            m = re.search(r"(?:(\d{1,2})\s+([a-z]{3})[a-z]*|([a-z]{3})[a-z]*\.?\s+(\d{1,2}),?)\.?\s+(\d{4})", text.lower())
+            if not m or (m[2] or m[3]) not in _MONTHS:
                 return None
-            d = datetime(int(m[3]), months.index(m[2]) + 1, int(m[1]), 23, 59)
+            d = datetime(int(m[5]), _MONTHS[m[2] or m[3]], int(m[1] or m[4]), 23, 59)
     except ValueError:
         return None
     return int(d.timestamp())

@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import config
+from . import config, i18n
 
 HF = "https://huggingface.co/immich-app"
 # Modelli di ricerca: scala e soglia sono quelle con cui ciascuno è stato addestrato (servono a
@@ -103,13 +103,13 @@ def _fetch(dest: Path, url: str, size: int | None, sha256: str | None) -> None:
                 got += len(chunk)
         problem = None
         if declared and declared.isdigit() and got != int(declared):
-            problem = f"ricevuti {got} byte su {declared}"
+            problem = i18n.t("ricevuti {got} byte su {size}", got=got, size=declared)
         elif size is not None and got != size:
-            problem = f"dimensione {got} invece di {size}"
+            problem = i18n.t("dimensione {got} invece di {size}", got=got, size=size)
         elif sha256 and h.hexdigest() != sha256:
-            problem = "impronta sha256 diversa da quella pubblicata"
+            problem = i18n.t("impronta sha256 diversa da quella pubblicata")
         if problem:
-            raise RuntimeError(f"{dest.name}: scaricamento incompleto o rovinato ({problem}). Riprova.")
+            raise RuntimeError(i18n.t("{name}: scaricamento incompleto o rovinato ({problem}). Riprova.", name=dest.name, problem=problem))
         part.replace(dest)
     finally:
         part.unlink(missing_ok=True)
@@ -127,7 +127,7 @@ def download_all(log=print) -> None:
         if dest.exists():
             continue
         dest.parent.mkdir(parents=True, exist_ok=True)
-        log(f"Scarico {dest.name} …")
+        log(i18n.t("Scarico {name} …", name=dest.name))
         _fetch(dest, url, size, sha)
     if clip_missing:
         (config.MODEL_DIR / _CLIP_READY).write_text(CLIP_MODEL)
@@ -158,7 +158,7 @@ def _session(rel: str, coreml: bool = False):
             return ort.InferenceSession(path, sess_options=opts, providers=[
                 ("CoreMLExecutionProvider", {"ModelFormat": "MLProgram", "MLComputeUnits": "ALL"}), "CPUExecutionProvider"])
         except Exception as e:  # noqa: BLE001  (CoreML non riesce: si lavora sulla CPU, solo più lentamente)
-            print(f"CoreML non disponibile per {rel}: {e}")
+            print(i18n.t("CoreML non disponibile per {model}: {error}", model=rel, error=e))
     return ort.InferenceSession(path, sess_options=opts, providers=["CPUExecutionProvider"])
 
 

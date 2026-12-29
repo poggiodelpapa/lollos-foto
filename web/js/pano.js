@@ -5,6 +5,8 @@
 // - senza (Pixel 9a, Redmi): panorama cilindrico. Il lato corto copre circa 59° (misurato confrontando i panorami
 //   del Pixel 9a con foto normali degli stessi posti); il lato lungo si ricava da lì.
 // Dove la foto non c'è, invece del nero, i suoi colori sfocati, con un passaggio graduale.
+import { tr } from "./i18n.js";
+
 const RAD = Math.PI / 180;
 const SHORT = 59 * RAD;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -119,7 +121,7 @@ export function openPano(box, { sources, geo, onError }) {
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false });
   let dead = false, raf = 0, ready = false, texW = 1;
   const fail = (e) => { if (!dead) onError?.(e); };
-  if (!gl) { queueMicrotask(() => fail(new Error("WebGL non disponibile"))); return { destroy() { dead = true; canvas.remove(); } }; }
+  if (!gl) { queueMicrotask(() => fail(new Error(tr("WebGL non disponibile")))); return { destroy() { dead = true; canvas.remove(); } }; }
   // stessi colori della foto normale anche sugli schermi ad ampia gamma
   const p3 = "unpackColorSpace" in gl && matchMedia("(color-gamut: p3)").matches;
   const colorSpace = p3 ? "display-p3" : "srgb";
@@ -291,7 +293,7 @@ export function openPano(box, { sources, geo, onError }) {
   for (const n of ["pointerdown", "wheel"]) canvas.addEventListener(n, () => (touched = true), { passive: true });
   ro.observe(canvas);
   view.fov = fit(); limit();
-  canvas.addEventListener("webglcontextlost", () => fail(new Error("memoria grafica esaurita")));
+  canvas.addEventListener("webglcontextlost", () => fail(new Error(tr("memoria grafica esaurita"))));
 
   (async () => {
     let shown = false, err;

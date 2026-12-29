@@ -5,7 +5,7 @@ Si avvia come processo separato (le finestre native vogliono il thread principal
     python -m lollos.swisswin --prova [--immagini <cartella>]    (controllo automatico, vedi swissprova.py)
 
 Cosa fa, e cosa no:
-- carica https://www.swisstransfer.com così com'è: controlli anti-bot, codice via email e condizioni d'uso
+- carica https://www.swisstransfer.com così com'è, nella lingua dell'app: controlli anti-bot, codice via email e condizioni d'uso
   restano quelli del sito, gestiti dal sito;
 - non ne cambia l'aspetto. Chi vuole può aggiungere un ritocco suo, come con un'estensione del browser: i file
   theme.css e theme.js in DATA_DIR/swiss, se ci sono, si caricano sopra la pagina;
@@ -26,9 +26,10 @@ from pathlib import Path
 
 import webview
 
-from . import config
+from . import config, i18n
+from .i18n import t
 
-SITE = "https://www.swisstransfer.com/it"
+SITE = "https://www.swisstransfer.com/"   # seguito dalla lingua dell'app
 ASSETS = Path(__file__).with_name("swiss")
 STORAGE = config.DATA_DIR / "swisstransfer"
 PERSONAL = config.DATA_DIR / "swiss"   # ritocco personale, facoltativo
@@ -144,7 +145,7 @@ def add_zip(window, zip_path: Path, picker: dict, on_result=None) -> None:
                 break
         if not ok:
             picker["used"] = False
-            emit(event="warning", message="zip non aggiunto da solo")
+            emit(event="warning", message=t("zip non aggiunto da solo"))
         if on_result:
             on_result(ok)
     threading.Thread(target=run, daemon=True).start()
@@ -169,7 +170,7 @@ def _fade_out(window, seconds: float = 0.25) -> None:
 
 def open_site(title: str, on_found, on_ready=None):
     """Crea la finestra sul sito e, al primo caricamento, inietta gli script. Va seguita da start()."""
-    window = webview.create_window(title, SITE, width=760, height=840, min_size=(560, 640),
+    window = webview.create_window(title, SITE + i18n.lang(), width=760, height=840, min_size=(560, 640),
                                    background_color="#F4F5F8", text_select=True)
     state = {"injected": False}
 
@@ -218,7 +219,7 @@ def main() -> None:
         _fade_out(window)  # il resto lo mostra Lollos, con il logo
 
     picker = _patch_file_picker(zip_path)
-    window = open_site("Invia con SwissTransfer — swisstransfer.com", found, lambda: add_zip(window, zip_path, picker))
+    window = open_site(t("Invia con SwissTransfer") + " — swisstransfer.com", found, lambda: add_zip(window, zip_path, picker))
     window.events.closed += lambda: emit(event="closed")
     emit(event="open")
     start()

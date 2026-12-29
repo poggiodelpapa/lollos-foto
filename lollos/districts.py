@@ -16,7 +16,7 @@ import urllib.request
 
 import numpy as np
 
-from . import config, db
+from . import config, db, i18n
 
 CACHE = config.GEO_DIR / "quartieri"
 UA = {"User-Agent": "LollosFoto/1.0 (app locale per foto personali)"}
@@ -35,7 +35,7 @@ def _get(url: str, data: bytes | None = None, timeout: int = 150):
 def _city_relation(city: str, country: str) -> int | None:
     time.sleep(1.1)  # Nominatim: al massimo una richiesta al secondo
     res = _get("https://nominatim.openstreetmap.org/search?" + urllib.parse.urlencode(
-        {"q": f"{city}, {country}", "format": "jsonv2", "limit": 5, "accept-language": "it"}))
+        {"q": f"{city}, {country}", "format": "jsonv2", "limit": 5, "accept-language": i18n.lang()}))
     for r in res:
         if r.get("osm_type") == "relation" and r.get("addresstype") in ("city", "town", "village", "municipality", "county", "state"):
             return int(r["osm_id"])
@@ -55,7 +55,7 @@ out geom;"""
         except Exception as e:  # noqa: BLE001  (server occupato: provo il successivo)
             last = e
             time.sleep(4)
-    raise RuntimeError(f"OpenStreetMap non risponde: {last}")
+    raise RuntimeError(i18n.t("OpenStreetMap non risponde: {error}", error=last))
 
 
 def _rings(el: dict) -> list[list[tuple[float, float]]]:
@@ -92,7 +92,7 @@ def _rings(el: dict) -> list[list[tuple[float, float]]]:
 
 def _label(tags: dict) -> str:
     """'Rione XIII Trastevere' -> 'Rione Trastevere'; 'Rione I Monti' -> 'Rione Monti'; altrimenti il nome."""
-    name = tags.get("name:it") or tags["name"]
+    name = tags.get(f"name:{i18n.lang()}") or tags["name"]
     prefix = tags.get("name:prefix", "")
     off = tags.get("official_name", "")
     if not prefix and off.endswith(tags["name"]) and off != tags["name"]:
@@ -158,7 +158,7 @@ def assign(progress=None, force: bool = False) -> dict:
             shapes = _city_shapes(c["city"], c["country"] or "")
         except Exception as e:  # noqa: BLE001  (senza internet: resta il quartiere di GeoNames)
             failed.append(c["city"])
-            print("quartieri non scaricati per", c["city"], e)
+            print(i18n.t("quartieri non scaricati per {city}: {error}", city=c["city"], error=e))
             continue
         if not shapes:
             continue

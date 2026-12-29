@@ -1,9 +1,9 @@
 // Editor: ritaglio, rotazione, luce e colore. Lavora su una copia in memoria e salva un file
 // nuovo nella cartella Download: l'originale sul disco non viene mai toccato.
-import { $, h, icon, toast } from "./core.js";
+import { $, h, icon, toast, tr } from "./core.js";
 
-const ASPECTS = [["Libero", 0], ["Originale", -1], ["1:1", 1], ["4:3", 4 / 3], ["3:2", 3 / 2], ["16:9", 16 / 9], ["3:4", 3 / 4], ["9:16", 9 / 16]];
-const SLIDERS = [["b", "Luminosità"], ["c", "Contrasto"], ["s", "Saturazione"]];
+const ASPECTS = [[tr("Libero"), 0], [tr("Originale"), -1], ["1:1", 1], ["4:3", 4 / 3], ["3:2", 3 / 2], ["16:9", 16 / 9], ["3:4", 3 / 4], ["9:16", 9 / 16]];
+const SLIDERS = [["b", tr("Luminosità")], ["c", tr("Contrasto")], ["s", tr("Saturazione")]];
 
 export function openEditor({ id, name, src, note }) {
   const st = { rot: 0, flip: false, crop: { x: 0, y: 0, w: 1, h: 1 }, b: 1, c: 1, s: 1, aspect: 0 };
@@ -15,13 +15,13 @@ export function openEditor({ id, name, src, note }) {
   const sliders = {};
   const aspectRow = h("div", { class: "chip-row" }, ASPECTS.map(([label, v]) => h("button", { class: "chip" + (v === 0 ? " on" : ""), dataset: { v } }, label)));
   const panel = h("aside", { class: "ed-panel" },
-    h("h3", {}, "Ruota"),
+    h("h3", {}, tr("Ruota")),
     h("div", { class: "row" },
-      h("button", { class: "btn", onclick: () => rotate(-90) }, "↺ Sinistra"),
-      h("button", { class: "btn", onclick: () => rotate(90) }, "↻ Destra"),
-      h("button", { class: "btn", onclick: () => { st.flip = !st.flip; st.crop.x = 1 - st.crop.x - st.crop.w; draw(); } }, "Specchia")),
-    h("h3", {}, "Ritaglia"), aspectRow,
-    h("h3", {}, "Luce e colore"),
+      h("button", { class: "btn", onclick: () => rotate(-90) }, tr("↺ Sinistra")),
+      h("button", { class: "btn", onclick: () => rotate(90) }, tr("↻ Destra")),
+      h("button", { class: "btn", onclick: () => { st.flip = !st.flip; st.crop.x = 1 - st.crop.x - st.crop.w; draw(); } }, tr("Specchia"))),
+    h("h3", {}, tr("Ritaglia")), aspectRow,
+    h("h3", {}, tr("Luce e colore")),
     SLIDERS.map(([k, label]) => {
       const input = h("input", { type: "range", min: "0.5", max: "1.5", step: "0.01", value: "1", "aria-label": label });
       const out = h("output", {}, "0");
@@ -29,13 +29,13 @@ export function openEditor({ id, name, src, note }) {
       sliders[k] = [input, out];
       return h("label", { class: "ed-slider" }, h("span", {}, label), input, out);
     }),
-    h("button", { class: "btn ghost", onclick: reset }, "Ripristina tutto"),
-    h("p", { class: "muted small" }, note || "", " Il risultato viene salvato come nuovo file JPEG nella cartella Download; l'originale resta intatto."));
-  const saveBtn = h("button", { class: "btn primary", disabled: true, onclick: save }, "Salva una copia");
+    h("button", { class: "btn ghost", onclick: reset }, tr("Ripristina tutto")),
+    h("p", { class: "muted small" }, note || "", " " + tr("Il risultato viene salvato come nuovo file JPEG nella cartella Download; l'originale resta intatto.")));
+  const saveBtn = h("button", { class: "btn primary", disabled: true, onclick: save }, tr("Salva una copia"));
   const root = h("div", { class: "editor" },
     h("header", { class: "ed-top" },
-      h("button", { class: "btn", onclick: close }, "Annulla"),
-      h("b", { html: `${icon("settings", 18)} Modifica` }), saveBtn),
+      h("button", { class: "btn", onclick: close }, tr("Annulla")),
+      h("b", { html: `${icon("settings", 18)} ${tr("Modifica")}` }), saveBtn),
     h("div", { class: "ed-body" }, stage, panel));
   $("#dialog-root").append(root);
 
@@ -46,7 +46,7 @@ export function openEditor({ id, name, src, note }) {
   function close() { ro.disconnect(); document.removeEventListener("keydown", onKey, true); root.remove(); }
 
   img.onload = () => { stage.innerHTML = ""; stage.append(frame); saveBtn.disabled = false; draw(); };
-  img.onerror = () => { close(); toast("Impossibile aprire l'immagine nell'editor"); };
+  img.onerror = () => { close(); toast(tr("Impossibile aprire l'immagine nell'editor")); };
   img.src = src;
 
   // dimensioni dell'immagine dopo la rotazione
@@ -150,7 +150,7 @@ export function openEditor({ id, name, src, note }) {
 
   async function save() {
     saveBtn.disabled = true;
-    saveBtn.textContent = "Preparo il file…";
+    saveBtn.textContent = tr("Preparo il file…");
     await new Promise((r) => setTimeout(r, 30));
     try {
       const [RW, RH] = rdim(), c = st.crop;
@@ -163,15 +163,15 @@ export function openEditor({ id, name, src, note }) {
       paint(ctx, 1);
       if (st.b !== 1 || st.c !== 1 || st.s !== 1) adjust(ctx, cw, ch, st);
       const blob = await new Promise((r) => out.toBlob(r, "image/jpeg", 0.93));
-      if (!blob) throw new Error("immagine troppo grande per il browser");
-      const a = h("a", { href: URL.createObjectURL(blob), download: name.replace(/\.[^.]+$/, "") + "_modificata.jpg" });
+      if (!blob) throw new Error(tr("immagine troppo grande per il browser"));
+      const a = h("a", { href: URL.createObjectURL(blob), download: name.replace(/\.[^.]+$/, "") + tr("_modificata") + ".jpg" });
       document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-      toast(`Copia salvata in Download (${cw} × ${ch}). L'originale non è stato toccato.`, 5000);
+      toast(tr("Copia salvata in Download ({w} × {h}). L'originale non è stato toccato.", { w: cw, h: ch }), 5000);
       close();
     } catch (e) {
-      toast("Salvataggio non riuscito: " + e.message, 6000);
-      saveBtn.disabled = false; saveBtn.textContent = "Salva una copia";
+      toast(tr("Salvataggio non riuscito: {error}", { error: e.message }), 6000);
+      saveBtn.disabled = false; saveBtn.textContent = tr("Salva una copia");
     }
   }
 }

@@ -51,6 +51,7 @@ IMPORT_TMP_DIRNAME = ".import-lollos"
 
 DEFAULTS = {
     "library_root": "/Volumes/Foto",   # si cambia da Impostazioni
+    "language": "auto",       # auto (la lingua del Mac), it, en
     "port": 8377,
     "face_min_score": 0.65,
     "face_min_size": 0.035,   # lato minimo del volto, in frazione del lato lungo della foto

@@ -1,6 +1,6 @@
 // Griglia "giustificata" e virtualizzata: impagina migliaia di foto ma tiene nel DOM solo
 // le sezioni vicine alla finestra.
-import { L, h, fmt, icon, selection, placeOf, subtypeIs, dayHash } from "./core.js";
+import { L, h, fmt, icon, selection, placeOf, subtypeIs, dayHash, tr } from "./core.js";
 
 const GAP = 4;
 const HEAD = 46;
@@ -8,7 +8,7 @@ const HEAD = 46;
 export class Grid {
   // items: indici in L nell'ordine da mostrare. grouped: sezioni per giorno (serve ordine per data).
   // dayLinks: la data di ogni giorno porta a quel giorno nella timeline (come nel visualizzatore)
-  constructor(scroller, host, { items, grouped = true, onOpen, empty = "Nessuna foto qui.", scrubber = true, dayLinks = false }) {
+  constructor(scroller, host, { items, grouped = true, onOpen, empty = tr("Nessuna foto qui."), scrubber = true, dayLinks = false }) {
     Object.assign(this, { scroller, host, items, grouped, onOpen, empty, dayLinks, wantScrubber: scrubber });
     this.el = h("div", { class: "grid" });
     // le miniature entrano in dissolvenza solo la prima volta: tornando su una sezione già vista compaiono subito
@@ -121,7 +121,7 @@ export class Grid {
         const ts = L.t[items[part.start]];
         const top = part.w < 300 ? [] : topPlaces(items.slice(part.start, part.end), part.w < 520 ? 1 : 2);
         const on = this.daySelected(part);
-        html += `<div class="sec-h" style="left:${part.x.toFixed(1)}px;width:${part.w.toFixed(1)}px"><button class="sec-check${on ? " on" : ""}" data-sec="${s}" data-part="${pi}" aria-pressed="${on}" aria-label="${on ? "Deseleziona" : "Seleziona"} il giorno">${icon("check", 14)}</button>${ts && this.dayLinks ? `<a class="sec-date" href="${dayHash(items[part.start])}" title="Vai a questo giorno nella timeline">${fmt.day(ts)}</a>` : `<span class="sec-date">${ts ? fmt.day(ts) : "Senza data"}</span>`}${top.length ? `<span class="sec-place">${top.map(escHtml).join(" · ")}</span>` : ""}</div>`;
+        html += `<div class="sec-h" style="left:${part.x.toFixed(1)}px;width:${part.w.toFixed(1)}px"><button class="sec-check${on ? " on" : ""}" data-sec="${s}" data-part="${pi}" aria-pressed="${on}" aria-label="${on ? tr("Deseleziona il giorno") : tr("Seleziona il giorno")}">${icon("check", 14)}</button>${ts && this.dayLinks ? `<a class="sec-date" href="${dayHash(items[part.start])}" title="${tr("Vai a questo giorno nella timeline")}">${fmt.day(ts)}</a>` : `<span class="sec-date">${ts ? fmt.day(ts) : tr("Senza data")}</span>`}${top.length ? `<span class="sec-place">${top.map(escHtml).join(" · ")}</span>` : ""}</div>`;
       }
       for (const [rs, n, ry, rh] of part.rows) {
         let x = part.x;
@@ -163,7 +163,7 @@ export class Grid {
       const on = this.daySelected(this.sections[+b.dataset.sec].parts[+b.dataset.part]);
       b.classList.toggle("on", on);
       b.setAttribute("aria-pressed", on);
-      b.setAttribute("aria-label", on ? "Deseleziona il giorno" : "Seleziona il giorno");
+      b.setAttribute("aria-label", on ? tr("Deseleziona il giorno") : tr("Seleziona il giorno"));
     }
   }
 
@@ -298,7 +298,7 @@ export function tileHtml(i, pos, x, y, w, hgt) {
   else if (L.m[i]) badges += `<span class="badge" title="Motion Photo">${icon("play", 10)}</span>`;
   else if (subtypeIs(i, "pano360")) badges += `<span class="badge">360°</span>`;
   else if (L.k[i] === 2) badges += `<span class="badge">RAW</span>`;
-  if (L.s[i] > 1) badges += `<span class="badge" title="${L.s[i]} versioni dello stesso scatto">${icon("layers", 11)} ${L.s[i]}</span>`;
+  if (L.s[i] > 1) badges += `<span class="badge" title="${tr("{n} versioni dello stesso scatto", { n: L.s[i] })}">${icon("layers", 11)} ${L.s[i]}</span>`;
   const fav = L.f[i] ? `<span class="fav">${icon("heart", 14, true)}</span>` : "";
   const sel = selection.ids.has(id) ? " selected" : "";
   const img = L.th[i] ? `<img src="/api/thumb/${id}" data-id="${id}" decoding="async" alt=""${seen.has(String(id)) ? ' class="ok"' : ""}>` : `<span class="tile-wait"></span>`;

@@ -11,10 +11,11 @@ import time
 from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import cache, config, db, importer, jobs, maps, media, ml, ocr, people, scanner, search, share
+from . import cache, config, db, geo, i18n, importer, jobs, maps, media, ml, ocr, people, scanner, search, share
+from .i18n import t
 
 app = FastAPI(title=config.APP_NAME, docs_url=None, redoc_url=None)
 CACHE_LONG = {"Cache-Control": "private, max-age=604800"}
@@ -33,6 +34,7 @@ def _startup() -> None:
     ocr.ensure_table()
     maps.ensure_address_table()
     share.ensure_table()
+    geo.relabel()   # la lingua del Mac può essere cambiata dall'ultima volta
     threading.Thread(target=_housekeeping, daemon=True).start()
     threading.Thread(target=_presence_check, daemon=True).start()
 
@@ -44,10 +46,10 @@ def _presence_check() -> None:
             return
         n = scanner.check_presence()
         if n:
-            print(f"{n} file non più presenti sul disco: tolti dalla libreria")
+            print(t("{n} file non più presenti sul disco: tolti dalla libreria", n=n))
             search.invalidate()
     except Exception as e:  # noqa: BLE001
-        print("controllo dei file non riuscito:", e)
+        print(t("controllo dei file non riuscito: {error}", error=e))
 
 
 def _housekeeping() -> None:
@@ -63,7 +65,7 @@ def _housekeeping() -> None:
             if not jobs.job.state["running"] and config.DB_PATH.exists():
                 db.backup_if_due()
         except Exception as e:  # noqa: BLE001
-            print("backup del database non riuscito:", e)
+            print(t("backup del database non riuscito: {error}", error=e))
 
 
 _LOCAL_HOSTS = ("127.0.0.1", "localhost", "[::1]")
@@ -75,11 +77,11 @@ async def _no_cache_static(request, call_next):
     # modifiche inviate da pagine di altri siti aperte nel browser.
     host = (request.headers.get("host") or "").rsplit(":", 1)[0]
     if host not in _LOCAL_HOSTS:
-        return JSONResponse({"detail": "Host non consentito"}, status_code=403)
+        return JSONResponse({"detail": t("Host non consentito")}, status_code=403)
     origin = request.headers.get("origin")
     if request.method not in ("GET", "HEAD") and origin:
         if origin.split("://", 1)[-1].rsplit(":", 1)[0] not in _LOCAL_HOSTS:
-            return JSONResponse({"detail": "Origine non consentita"}, status_code=403)
+            return JSONResponse({"detail": t("Origine non consentita")}, status_code=403)
     resp = await call_next(request)
     if not request.url.path.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-cache"
@@ -89,14 +91,14 @@ async def _no_cache_static(request, call_next):
 def _asset(asset_id: int):
     row = db.connect().execute("SELECT * FROM assets WHERE id=?", (asset_id,)).fetchone()
     if not row:
-        raise HTTPException(404, "Elemento non trovato")
+        raise HTTPException(404, t("Elemento non trovato"))
     return row
 
 
 def _original_path(row) -> Path:
     p = config.library_root() / row["path"]
     if not p.exists():
-        raise HTTPException(503, "Originale non disponibile: collega l'hard disk")
+        raise HTTPException(503, t("Originale non disponibile: collega l'hard disk"))
     return p
 
 
@@ -129,7 +131,7 @@ def status():
 @app.post("/api/index/start")
 def index_start():
     if not config.library_online():
-        raise HTTPException(503, "Hard disk non collegato")
+        raise HTTPException(503, t("Hard disk non collegato"))
     return {"started": jobs.start_index()}
 
 
@@ -138,18 +140,18 @@ def address(asset_id: int):
     """Indirizzo del punto in cui è stata scattata la foto: lo chiede a OpenStreetMap SOLO su richiesta esplicita."""
     r = _asset(asset_id)
     if r["lat"] is None:
-        raise HTTPException(404, "Questa foto non ha una posizione")
+        raise HTTPException(404, t("Questa foto non ha una posizione"))
     cached = maps.address_of(asset_id)
     if cached:
         return cached
     if not config.load().get("maps_online", True):
-        raise HTTPException(409, "La ricerca su OpenStreetMap è disattivata in Impostazioni")
+        raise HTTPException(409, t("La ricerca su OpenStreetMap è disattivata in Impostazioni"))
     try:
         return maps.lookup_address(asset_id, r["lat"], r["lon"])
     except RuntimeError as e:
         raise HTTPException(404, str(e)) from e
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(502, "OpenStreetMap non risponde: riprova tra poco") from e
+        raise HTTPException(502, t("OpenStreetMap non risponde: riprova tra poco")) from e
 
 
 @app.post("/api/job/stop")
@@ -163,7 +165,7 @@ def settings_get():
     cfg = config.load()
     def size(d: Path) -> int:
         return sum(f.stat().st_size for f in d.rglob("*") if f.is_file()) if d.exists() else 0
-    return {"config": cfg, "data_dir": str(config.DATA_DIR),
+    return {"config": {"language": "auto", **cfg}, "data_dir": str(config.DATA_DIR),
             "sizes": {"thumbs": size(config.THUMB_DIR), "previews": size(config.PREVIEW_DIR) + size(config.MOTION_DIR),
                       "faces": size(config.FACE_DIR), "models": size(config.MODEL_DIR),
                       "db": config.DB_PATH.stat().st_size if config.DB_PATH.exists() else 0,
@@ -177,7 +179,7 @@ def settings_set(body: dict = Body(...)):
     if "library_root" in body:
         p = Path(str(body["library_root"])).expanduser()
         if not p.is_dir():
-            raise HTTPException(400, "Cartella non trovata")
+            raise HTTPException(400, t("Cartella non trovata"))
         cfg["library_root"] = str(p)
     for k in ("face_similarity", "face_min_score"):
         if k in body:
@@ -192,7 +194,7 @@ def settings_set(body: dict = Body(...)):
         cfg["maps_online"] = bool(body["maps_online"])
     if "exclude_dirs" in body:
         if jobs.job.state["running"]:
-            raise HTTPException(409, "Attendi la fine del lavoro in corso")
+            raise HTTPException(409, t("Attendi la fine del lavoro in corso"))
         seen, dirs = set(), []
         for d in body["exclude_dirs"] or []:
             d = str(d).strip().strip("/")
@@ -200,7 +202,17 @@ def settings_set(body: dict = Body(...)):
                 seen.add(d.lower())
                 dirs.append(d)
         cfg["exclude_dirs"] = dirs
+    if "language" in body:
+        if jobs.job.state["running"]:   # l'indicizzazione sta scrivendo i nomi dei luoghi
+            raise HTTPException(409, t("Attendi la fine del lavoro in corso"))
+        cfg["language"] = body["language"] if body["language"] in i18n.LANGS else "auto"
     config.save(cfg)
+    if "language" in body:
+        from . import gazetteer
+        i18n.reset()
+        geo.relabel()
+        gazetteer.invalidate()
+        search.invalidate()
     if "exclude_dirs" in body:
         from . import gazetteer, scanner
         purged = scanner.purge_excluded()
@@ -279,11 +291,10 @@ def asset_detail(asset_id: int):
     d["stack"] = [dict(s) for s in con.execute(
         "SELECT id, name, ext, kind, size, width, height, stack_primary FROM assets WHERE stack_key=? AND hidden=0 AND missing=0"
         " ORDER BY stack_primary DESC, name", (r["stack_key"],))] if r["stack_count"] > 1 else []
-    for s, label in zip(d["stack"], scanner.version_labels(d["stack"])):
+    order = scanner.version_labels(d["stack"])
+    for s, (_, label) in zip(d["stack"], order):
         s["label"] = label
-    # ordine naturale da leggere: originale, poi effetti e modifiche, il RAW per ultimo
-    rank = ("Originale", "Lunga esposizione", "Senza effetto", "Modificata", "RAW")
-    d["stack"].sort(key=lambda s: (next((i for i, r in enumerate(rank) if s["label"].startswith(r)), 9), s["label"]))
+    d["stack"] = [s for _, s in sorted(zip(order, d["stack"]), key=lambda x: x[0])]
     from . import tags
     d["tags"] = tags.of_asset(asset_id)
     d["text"] = ocr.text_of(asset_id)
@@ -318,9 +329,9 @@ def preview(asset_id: int):
             media.ensure_preview(_original_path(r), r["kind"], asset_id, r["duration"])
         except HTTPException:
             # disco scollegato: ripiego sulla miniatura
-            t = config.shard(config.THUMB_DIR, asset_id, "webp")
-            if t.exists():
-                return FileResponse(t, media_type="image/webp", headers={"X-Lollos-Fallback": "thumb"})
+            small = config.shard(config.THUMB_DIR, asset_id, "webp")
+            if small.exists():
+                return FileResponse(small, media_type="image/webp", headers={"X-Lollos-Fallback": "thumb"})
             raise
         except Exception as e:  # noqa: BLE001
             raise HTTPException(500, str(e)) from e
@@ -502,7 +513,7 @@ def playable(asset_id: int):
         src = _original_path(r)
         ffmpeg = config.tool("ffmpeg")
         if not ffmpeg:
-            raise HTTPException(500, "ffmpeg non trovato")
+            raise HTTPException(500, t("ffmpeg non trovato"))
         out.parent.mkdir(parents=True, exist_ok=True)
         tmp = out.with_suffix(".tmp.mp4")
         with _transcode_lock:
@@ -516,7 +527,7 @@ def playable(asset_id: int):
                     res = None
                 if res is None or res.returncode != 0:
                     tmp.unlink(missing_ok=True)
-                    raise HTTPException(500, "Conversione video fallita")
+                    raise HTTPException(500, t("Conversione video fallita"))
                 tmp.replace(out)
                 cache.videos.added(out)
     else:
@@ -532,14 +543,14 @@ def motion(asset_id: int):
         cache.previews.touch(cached)
     p = cached if cached.exists() else media.ensure_motion(_original_path(r), asset_id)
     if not p:
-        raise HTTPException(404, "Nessun video incorporato")
+        raise HTTPException(404, t("Nessun video incorporato"))
     return FileResponse(p, media_type="video/mp4")
 
 
 def _ids(body: dict) -> list[int]:
     ids = [int(i) for i in body.get("ids", [])]
     if not ids:
-        raise HTTPException(400, "Nessun elemento")
+        raise HTTPException(400, t("Nessun elemento"))
     return ids
 
 
@@ -589,7 +600,7 @@ def search_warm():
                 ml.clip().warm_text()
             search.matrix()
         except Exception as e:  # noqa: BLE001
-            print("preparazione della ricerca non riuscita:", e)
+            print(t("preparazione della ricerca non riuscita: {error}", error=e))
         finally:
             _warming.release()
     threading.Thread(target=warm, daemon=True).start()
@@ -614,10 +625,9 @@ def tags_list():
 @app.get("/api/tags/{key}")
 def tag_detail(key: str):
     from . import tags, vocab
-    c = vocab.BY_KEY.get(key)
-    if not c:
-        raise HTTPException(404, "Categoria non trovata")
-    return {"key": key, "label": c["label"], "group": c["group"], "ids": tags.ids_for(key)}
+    if key not in vocab.BY_KEY:
+        raise HTTPException(404, t("Categoria non trovata"))
+    return {**vocab.describe(key), "ids": tags.ids_for(key)}
 
 
 @app.get("/api/pois")
@@ -631,8 +641,8 @@ def poi_detail(poi_id: int):
     from . import gazetteer
     p = gazetteer.get(poi_id)
     if not p:
-        raise HTTPException(404, "Luogo non trovato")
-    return {**{k: p[k] for k in ("id", "name", "kind", "lat", "lon", "radius")},
+        raise HTTPException(404, t("Luogo non trovato"))
+    return {**{k: p[k] for k in ("id", "name", "kind_label", "lat", "lon", "radius")},
             "ids": gazetteer.assets_near(p["lat"], p["lon"], p["radius"])}
 
 
@@ -696,7 +706,7 @@ def person_update(pid: int, body: dict = Body(...)):
     if "cover_face_id" in body:
         fid = int(body["cover_face_id"])
         if not con.execute("SELECT 1 FROM faces WHERE id=? AND person_id=?", (fid, pid)).fetchone():
-            raise HTTPException(400, "Questo volto non appartiene alla persona")
+            raise HTTPException(400, t("Questo volto non appartiene alla persona"))
         con.execute("UPDATE people SET cover_face_id=?, cover_manual=1 WHERE id=?", (fid, pid))
     con.commit()
     return {"ok": True}
@@ -708,14 +718,14 @@ def face_add(asset_id: int, body: dict = Body(...)):
     from PIL import Image
     r = _asset(asset_id)
     if r["kind"] == "video":
-        raise HTTPException(400, "Le persone si aggiungono solo alle foto")
+        raise HTTPException(400, t("Le persone si aggiungono solo alle foto"))
     try:
         x1, y1, x2, y2 = (min(1.0, max(0.0, float(body[k]))) for k in ("x1", "y1", "x2", "y2"))
     except (KeyError, TypeError, ValueError) as e:
-        raise HTTPException(400, "Riquadro non valido") from e
+        raise HTTPException(400, t("Riquadro non valido")) from e
     x1, x2, y1, y2 = min(x1, x2), max(x1, x2), min(y1, y2), max(y1, y2)
     if x2 - x1 < 0.005 or y2 - y1 < 0.005:
-        raise HTTPException(400, "Riquadro troppo piccolo")
+        raise HTTPException(400, t("Riquadro troppo piccolo"))
     # l'immagine su cui hai disegnato: l'anteprima grande (anche a disco scollegato, se già creata),
     # altrimenti la creo dall'originale; senza disco e senza anteprima ripiego sulla miniatura
     src = config.shard(config.PREVIEW_DIR, asset_id, "jpg")
@@ -725,7 +735,7 @@ def face_add(asset_id: int, body: dict = Body(...)):
         except HTTPException:
             src = config.shard(config.THUMB_DIR, asset_id, "webp")
     if not src.exists():
-        raise HTTPException(503, "Foto non disponibile: collega l'hard disk")
+        raise HTTPException(503, t("Foto non disponibile: collega l'hard disk"))
     with Image.open(src) as im:
         im = im.convert("RGB")
     con = db.connect()
@@ -736,7 +746,7 @@ def face_add(asset_id: int, body: dict = Body(...)):
     else:
         pid = int(body.get("person_id") or 0)
         if not con.execute("SELECT 1 FROM people WHERE id=?", (pid,)).fetchone():
-            raise HTTPException(400, "Persona non trovata")
+            raise HTTPException(400, t("Persona non trovata"))
     return {"ok": True, **people.add_manual(asset_id, im, (x1, y1, x2, y2), pid)}
 
 
@@ -778,7 +788,7 @@ def albums_list():
 def album_create(body: dict = Body(...)):
     name = (body.get("name") or "").strip()
     if not name:
-        raise HTTPException(400, "Serve un nome")
+        raise HTTPException(400, t("Serve un nome"))
     con = db.connect()
     aid = con.execute("INSERT INTO albums(name) VALUES(?)", (name,)).lastrowid
     con.executemany("INSERT OR IGNORE INTO album_assets(album_id, asset_id) VALUES(?,?)",
@@ -851,7 +861,7 @@ def import_sources():
 
 def _import_sources():
     return {"adb": bool(config.tool("adb")), "devices": importer.devices(),
-            "groups": {k: v["label"] for k, v in importer.ANDROID_GROUPS.items()},
+            "groups": {k: t(v["label"]) for k, v in importer.ANDROID_GROUPS.items()},
             "folders": importer.suggestions(), "online": config.library_online(), "root": str(config.library_root())}
 
 
@@ -860,7 +870,7 @@ def import_choose_folder():
     """Apre il selettore di cartelle di macOS e restituisce il percorso scelto."""
     try:
         r = subprocess.run(
-            ["osascript", "-e", 'POSIX path of (choose folder with prompt "Scegli la cartella da cui importare")'],
+            ["osascript", "-e", f'POSIX path of (choose folder with prompt "{t("Scegli la cartella da cui importare")}")'],
             capture_output=True, text=True, timeout=300)
     except subprocess.TimeoutExpired:
         return {"path": None}
@@ -874,7 +884,7 @@ def import_plan(body: dict = Body(...)):
     except RuntimeError as e:
         raise HTTPException(400, str(e)) from e
     except subprocess.TimeoutExpired as e:
-        raise HTTPException(504, "Il telefono non risponde") from e
+        raise HTTPException(504, t("Il telefono non risponde")) from e
 
 
 @app.post("/api/import/run")
@@ -886,5 +896,13 @@ def import_run(body: dict = Body(...)):
 
 
 # --------------------------------------------------------------------------- interfaccia
+
+@app.get("/", include_in_schema=False)
+@app.get("/index.html", include_in_schema=False)
+def index():
+    """La pagina, con la lingua dell'app scritta in <html lang>: da lì la legge l'interfaccia (web/js/i18n.js)."""
+    page = (config.WEB_DIR / "index.html").read_text(encoding="utf-8")
+    return HTMLResponse(page.replace('<html lang="it">', f'<html lang="{i18n.lang()}">', 1))
+
 
 app.mount("/", StaticFiles(directory=config.WEB_DIR, html=True), name="web")

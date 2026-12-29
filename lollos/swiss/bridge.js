@@ -5,7 +5,9 @@
   window.__lollosBridge = true;
   // il link di download: /dl/<uuid> (oggi), /d/<uuid> (in passato)
   const LINK = /https:\/\/(?:www\.)?swisstransfer\.com\/(?:dl|d|download)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
-  const DATE = /(\d{1,2})[./](\d{1,2})[./](\d{4})|(\d{1,2})\s+(gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)[a-z]*\.?\s+(\d{4})/i;
+  // la scadenza, in italiano o in inglese: "18.11.2026", "18 nov 2026", "Nov 18, 2026"
+  const MONTH = "(?:gen|jan|feb|mar|apr|mag|may|giu|jun|lug|jul|ago|aug|set|sep|ott|oct|nov|dic|dec)[a-z]*\\.?";
+  const DATE = new RegExp(`\\d{1,2}[./]\\d{1,2}[./]\\d{4}|\\d{1,2}\\s+${MONTH}\\s+\\d{4}|\\b${MONTH}\\s+\\d{1,2},?\\s+\\d{4}`, "i");
   let sent = false;
 
   // Dove può stare il link: un campo, un collegamento o (com'è oggi nella pagina finale) il testo di un
@@ -20,7 +22,7 @@
   // data di scadenza, se la pagina la scrive vicino a "scade"/"scadenza"/"disponibile fino"
   const expiry = () => {
     const text = document.body?.innerText || "";  // solo una volta, quando il link c'è già
-    const at = text.search(/scad|valid|disponibil|fino al/i);  // "scadrà il giorno 18 nov 2026"
+    const at = text.search(/scad|valid|disponibil|fino al|expir|available until/i);  // "scadrà il giorno 18 nov 2026"
     const m = DATE.exec(at >= 0 ? text.slice(at, at + 160) : "");
     return m ? m[0] : null;
   };
