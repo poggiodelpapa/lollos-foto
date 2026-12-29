@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 268" role="img" aria-label="Da telefono o scheda SD all'hard disk esterno; il Mac analizza le foto e tiene una cache locale che Lollos Foto usa" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">
+<defs><marker id="f" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 9 5 1 9z" fill="#8f9cff"/></marker></defs>
+<rect x="451" y="10" width="548" height="168" rx="16" fill="#12162b" stroke="#2b3365" stroke-width="1.5"/>
+<text x="469" y="39" text-anchor="start" font-size="14" font-weight="600" fill="#a5adb8">Sul tuo Mac</text>
+<rect x="1" y="62" width="148" height="96" rx="12" fill="#1b2040" stroke="#46529e" stroke-width="1.5"/>
+<text x="75.0" y="105.5" font-size="16" font-weight="650" fill="#f0f6fc">Telefono</text>
+<text x="75.0" y="126.5" font-size="13.5" fill="#a5adb8">o scheda SD</text>
+<rect x="211" y="62" width="158" height="96" rx="12" fill="#1b2040" stroke="#46529e" stroke-width="1.5"/>
+<text x="290.0" y="105.5" font-size="16" font-weight="650" fill="#f0f6fc">Hard disk esterno</text>
+<text x="290.0" y="126.5" font-size="13.5" fill="#a5adb8">file originali</text>
+<rect x="469" y="62" width="152" height="96" rx="12" fill="#1b2040" stroke="#46529e" stroke-width="1.5"/>
+<text x="545.0" y="95.5" font-size="16" font-weight="650" fill="#f0f6fc">Analisi</text>
+<text x="545.0" y="116.5" font-size="13.5" fill="#a5adb8">date · luoghi · volti</text>
+<text x="545.0" y="135.5" font-size="13.5" fill="#a5adb8">testo · contenuto</text>
+<rect x="649" y="62" width="146" height="96" rx="12" fill="#1b2040" stroke="#46529e" stroke-width="1.5"/>
+<text x="722.0" y="95.5" font-size="16" font-weight="650" fill="#f0f6fc">Cache locale</text>
+<text x="722.0" y="116.5" font-size="13.5" fill="#a5adb8">database, modelli,</text>
+<text x="722.0" y="135.5" font-size="13.5" fill="#a5adb8">miniature</text>
+<rect x="823" y="62" width="158" height="96" rx="12" fill="#4b5fe0" stroke="#4b5fe0" stroke-width="1.5"/>
+<text x="902.0" y="95.5" font-size="16" font-weight="650" fill="#ffffff">Lollos Foto</text>
+<text x="902.0" y="116.5" font-size="13.5" fill="#dfe3ff">timeline · ricerca</text>
+<text x="902.0" y="135.5" font-size="13.5" fill="#dfe3ff">mappa · persone</text>
+<path d="M154 110.0H206" stroke="#8f9cff" stroke-width="2" fill="none" marker-end="url(#f)"/>
+<path d="M374 110.0H464" stroke="#8f9cff" stroke-width="2" fill="none" marker-end="url(#f)"/>
+<path d="M626 110.0H644" stroke="#8f9cff" stroke-width="2" fill="none" marker-end="url(#f)"/>
+<path d="M800 110.0H818" stroke="#8f9cff" stroke-width="2" fill="none" marker-end="url(#f)"/>
+<text x="180.0" y="100.0" font-size="13.5" fill="#a5adb8">import</text>
+<text x="410.0" y="100.0" font-size="13.5" fill="#a5adb8">sola lettura</text>
+<path d="M290.0 163V204q0 14 14 14H888.0q14 0 14-14V164" stroke="#8f9cff" stroke-width="2" stroke-dasharray="5 6" fill="none" marker-end="url(#f)"/>
+<text x="596.0" y="244" font-size="13.5" fill="#a5adb8">originali e video, quando il disco è collegato</text></svg>

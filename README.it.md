@@ -66,14 +66,12 @@ I miei ricordi stanno in una tasca. Doveva starci anche lo strumento per ritrova
 
 ## Come funziona
 
-```mermaid
-flowchart LR
-    P["Telefono o<br>scheda SD"] -->|"import"| D[("Hard disk esterno<br>file originali")]
-    D -->|"sola lettura"| A["Analisi sul Mac<br>date · luoghi · volti<br>testo · contenuto"]
-    A --> C[("Cache locale<br>database, miniature,<br>modelli")]
-    C --> U["Lollos Foto<br>timeline · ricerca<br>mappa · persone"]
-    D -.->|"originali e video,<br>quando è collegato"| U
-```
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/it/schema-dark.svg">
+  <img src="docs/img/it/schema-light.svg" width="100%" alt="Schema: le foto passano dal telefono o dalla scheda SD all'hard disk esterno; il Mac le legge, analizza date, luoghi, volti, testo e contenuto, e tiene una cache locale che Lollos Foto usa. Originali e video si aprono dal disco quando è collegato">
+</picture>
+</p>
 
 - **Backend:** Python, FastAPI e SQLite, con ricerca a testo pieno per le scritte trovate nelle foto. Risponde solo a `127.0.0.1`.
 - **Modelli:** SigLIP2 per la ricerca, SCRFD e ArcFace per i volti, tutti con ONNX Runtime; Vision di Apple per il testo.

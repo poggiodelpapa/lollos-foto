@@ -64,14 +64,12 @@ My memories fit in a pocket. The tool to find them should too, so I built my own
 
 ## How it works
 
-```mermaid
-flowchart LR
-    P["Phone or<br>SD card"] -->|"import"| D[("External drive<br>original files")]
-    D -->|"read only"| A["Analysis on the Mac<br>dates · places · faces<br>text · content"]
-    A --> C[("Local cache<br>database, thumbnails,<br>models")]
-    C --> U["Lollos Foto<br>timeline · search<br>map · people"]
-    D -.->|"originals and videos,<br>when connected"| U
-```
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/schema-dark.svg">
+  <img src="docs/img/schema-light.svg" width="100%" alt="Diagram: photos go from the phone or SD card to the external drive; the Mac reads them, analyses dates, places, faces, text and content, and keeps a local cache that Lollos Foto uses. Originals and videos are opened from the drive when it is connected">
+</picture>
+</p>
 
 - **Backend:** Python, FastAPI and SQLite, with full-text search for the text found in photos. It answers only to `127.0.0.1`.
 - **Models:** SigLIP2 for search, SCRFD and ArcFace for faces, all through ONNX Runtime; Apple's Vision framework for text.
