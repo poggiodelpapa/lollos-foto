@@ -96,6 +96,7 @@ def _year(y: int) -> Span:
 
 
 def _y2(s: str | None) -> int | None:
+    s = (s or "").lstrip("'")
     if not s:
         return None
     y = int(s)
@@ -143,7 +144,8 @@ def parse(q: str, today: dt.date | None = None) -> tuple[list[Span], str]:
             before = s[:m.start()].split()
             span = None if before and before[-1] in STREETS else make(m)  # "via 20 settembre" è un indirizzo
             if span is None:
-                s = s[:m.start()] + " " + m.group(0).strip().replace(" ", "\x00") + " " + s[m.end():]
+                # non è una data: resta nel testo, segnato perché nessuna espressione lo ritrovi (sarebbe un ciclo senza fine)
+                s = s[:m.start()] + " \x00" + m.group(0).strip().replace(" ", "\x00") + " " + s[m.end():]
                 continue
             found.append(span)
             s = s[:m.start()] + " " + s[m.end():]
