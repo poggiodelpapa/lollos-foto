@@ -300,8 +300,29 @@ a.sec-date:hover { color: var(--accent); text-decoration: underline; text-underl
 .v-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; will-change: transform; }
 .v-img.loading { filter: blur(6px); transform: scale(1.01); }
 .v-img.zoomed { cursor: grab; }
-.v-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; outline: none; }
-.v-top { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 4px; padding: 10px 14px; background: linear-gradient(rgba(0,0,0,.55), transparent); transition: opacity .25s; }
+.v-player { position: absolute; inset: 0; background: #000; container-type: inline-size; }
+.v-video { width: 100%; height: 100%; object-fit: contain; display: block; outline: none; }
+.v-player .spinner { position: absolute; inset: 0; margin: auto; pointer-events: none; opacity: 0; transition: opacity .2s; }
+.v-player:not(.ready) .spinner, .v-player.waiting .spinner { opacity: 1; transition-delay: .4s; } /* solo se l'attesa si nota */
+/* comandi del video: sopra la striscia di miniature; restano visibili quando il video è in pausa */
+.v-bar { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); width: min(100% - 32px, 720px); display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 999px;
+  background: rgba(20,20,24,.62); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: opacity .3s ease, bottom .3s ease; }
+#viewer.has-strip .v-bar { bottom: 96px; }
+#viewer.has-strip.idle .v-bar { bottom: 20px; }
+.v-player:not(.ready) .v-bar, #viewer.idle .v-player:not(.paused) .v-bar, #viewer.slideshow .v-bar { opacity: 0; pointer-events: none; }
+.v-bar .v-btn { flex: none; width: 38px; height: 38px; }
+.v-time { flex: none; min-width: 34px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+/* cursori: --p è la parte piena, da 0 a 1, contata sul centro del pomello */
+.v-bar input { appearance: none; -webkit-appearance: none; height: 24px; margin: 0; min-width: 0; background: none; cursor: pointer; --k: 12px; }
+.v-seek { flex: 1; } .v-vol { flex: none; width: 76px; }
+.v-bar input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(#fff, #fff) 0 / calc(var(--k) / 2 + (100% - var(--k)) * var(--p, 0)) 100% no-repeat rgba(255,255,255,.28); }
+.v-bar input::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(#fff, #fff) 0 / calc(var(--k) / 2 + (100% - var(--k)) * var(--p, 0)) 100% no-repeat rgba(255,255,255,.28); }
+.v-bar input::-webkit-slider-thumb { -webkit-appearance: none; width: var(--k); height: var(--k); margin-top: calc(2px - var(--k) / 2); border-radius: 50%; background: #fff; }
+.v-bar input::-moz-range-thumb { width: var(--k); height: var(--k); border: 0; border-radius: 50%; background: #fff; }
+.v-bar input:focus-visible { outline: 2px solid rgba(255,255,255,.7); border-radius: 999px; }
+@container (max-width: 520px) { .v-vol { display: none; } }
+.v-stage:fullscreen { background: #000; } .v-stage:fullscreen [data-a="info"] { display: none; }
+.v-top { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 4px; padding: 10px 14px; background: linear-gradient(rgba(0,0,0,.55), transparent); transition: opacity .3s ease; }
 .v-title { margin-left: 8px; font-weight: 500; text-shadow: 0 1px 3px rgba(0,0,0,.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
 .v-title::first-letter { text-transform: uppercase; }
 .v-btn { width: 42px; height: 42px; border: 0; border-radius: 50%; background: none; color: #fff; display: grid; place-items: center; cursor: pointer; }
@@ -321,18 +342,14 @@ a.sec-date:hover { color: var(--accent); text-decoration: underline; text-underl
 #viewer.slideshow .v-top, #viewer.slideshow .v-nav { opacity: 0; } #viewer.slideshow { cursor: none; }
 /* contatore e striscia di miniature in basso: la foto si ferma sopra la striscia, non ci finisce sotto */
 .v-count { margin-left: 10px; font-size: 13px; color: rgba(255,255,255,.62); font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
-/* la foto resta a tutto schermo; solo per i video tengo libero il fondo, dove stanno i loro comandi */
-#viewer.has-strip.is-video .v-media { bottom: 76px; }
 #viewer.has-strip .v-note { bottom: 92px; transition: bottom .3s ease; }
 #viewer.has-strip.idle .v-note { bottom: 22px; }
 .v-strip { position: absolute; left: 0; right: 0; bottom: 0; height: 96px; padding-top: 20px; display: flex; align-items: center; justify-content: center;
   background: linear-gradient(transparent, rgba(0,0,0,.6)); transition: opacity .3s ease, transform .35s cubic-bezier(.2, .7, .2, 1); }
-#viewer.has-strip.is-video .v-strip { background: #000; height: 76px; padding-top: 0; }
 /* a riposo: barra, frecce e striscia svaniscono (la striscia scivolando giù), il puntatore sparisce */
 #viewer.idle .v-top, #viewer.idle .v-nav { opacity: 0 !important; pointer-events: none; }
 #viewer.idle .v-strip, #viewer.slideshow .v-strip, #viewer.zoomed .v-strip { opacity: 0; transform: translateY(16px); pointer-events: none; }
 #viewer.idle .v-stage { cursor: none; }
-.v-top { transition: opacity .3s ease; }
 .v-strip-track { display: flex; align-items: center; gap: 4px; height: 100%; width: min(100%, 980px); flex: none; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 0 2px;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); }
 .v-strip-track::-webkit-scrollbar { display: none; }
@@ -420,7 +437,7 @@ a.sec-date:hover { color: var(--accent); text-decoration: underline; text-underl
   .v-top { padding: 6px 6px; gap: 0; } .v-btn { width: 38px; height: 38px; } .v-title { margin-left: 2px; font-size: 14px; }
   .v-top [data-a="slide"], .v-top [data-a="edit"] { display: none; }
   .v-count { display: none; }
-  #viewer.has-strip.is-video .v-media { bottom: 60px; } .v-strip { height: 76px; } #viewer.has-strip.is-video .v-strip { height: 60px; } .v-thumb { height: 40px; } #viewer.has-strip .v-note { bottom: 72px; }
+  .v-strip { height: 76px; } #viewer.has-strip .v-bar { bottom: 76px; } .v-thumb { height: 40px; } #viewer.has-strip .v-note { bottom: 72px; }
   @keyframes slide-in { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
   .map-bar { left: 12px; right: 12px; top: 10px; }
   .map-bar .btn { height: 34px; padding: 0 12px; font-size: 13px; }
@@ -485,7 +502,7 @@ a.sec-date:hover { color: var(--accent); text-decoration: underline; text-underl
 /* visualizzatore: si apre in dissolvenza, ogni foto entra morbida, il pannello info scorre da destra */
 #viewer:not([hidden]) { animation: fade-in .2s ease both; }
 /* solo opacità e solo all'ingresso: un'animazione sul "transform" bloccherebbe lo zoom */
-.v-img, .v-video { animation: fade-in .25s ease backwards; }
+.v-img, .v-player { animation: fade-in .25s ease backwards; }
 @keyframes viewer-out { from { opacity: 1; } to { opacity: 0; } }
 @keyframes media-out { from { transform: none; } to { transform: scale(.96); } }
 #viewer.closing { animation: viewer-out .22s ease forwards; pointer-events: none; }

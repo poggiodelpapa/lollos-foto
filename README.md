@@ -73,7 +73,9 @@ dopo ogni `app/crea-app.sh`, perché per macOS l'app ricreata è un'app nuova.
   si tolgono quelli sbagliati. I gruppi fatti solo di volti piccoli o sfocati non vengono creati
 - Cartelle fuori dalla home (di serie "Grandi Apparizioni"): indicizzate e visibili da Cartelle e ricerca, ma non
   nella timeline di Foto. Si cambiano in Impostazioni
-- Video: quelli con audio che il browser non legge (Olympus in PCM, alcuni Pixel) vengono adattati sul Mac alla
+- Video: comandi propri, uguali nell'app e nel browser (`web/js/player.js`): pausa, posizione, volume (resta quello scelto) e
+  schermo intero, sopra la striscia di miniature. A disco scollegato resta il fotogramma, da guardare e ingrandire come una
+  foto. Quelli con audio che il browser non legge (Olympus in PCM, alcuni Pixel) vengono adattati sul Mac alla
   prima apertura, senza ricodificare le immagini (al massimo 2 GB). Queste copie si cancellano quando chiudi l'app ("Esci", `Ctrl+C` o
   chiudendo la finestra del Terminale) e comunque al successivo avvio. "Mostra nel Finder" apre la cartella
   dell'originale
@@ -123,6 +125,8 @@ su richiesta e spesso tardano); un riquadro che non arriva viene richiesto di nu
 quello del livello precedente.
 
 Tasti nel visualizzatore: `←` `→` naviga, `F` preferito, `I` informazioni, `Spazio` presentazione a schermo intero (`Esc` la termina), `P` panorama, `Esc` chiude.
+Con un video aperto: `Spazio` pausa e riprende, `M` toglie l'audio, `Shift+←` `Shift+→` salta di 5 secondi, doppio clic schermo
+intero (`Esc` ne esce).
 Panorami: "Panorama" in alto apre la foto come una scena da girare (trascina o frecce; rotella, pizzico, `+` e `-` per lo
 zoom; `Esc` torna alla foto). Dove la foto non arriva ci sono i suoi colori sfocati (`web/js/pano.js`). I file con i dati GPano
 (Pixel 7a) dicono quanti gradi coprono; per gli altri (Pixel 9a, Redmi) l'ampiezza è stimata: il lato corto vale 59°,
@@ -185,7 +189,7 @@ lollos/      backend Python (FastAPI + SQLite)
   swissprova.py prova automatica della finestra     swiss/       stile, script e ricostruzioni per la prova
   cache.py     tetti di spazio di anteprime e video server.py    API e server web
 app/         finestra di Lollos Foto.app (Objective-C, WebKit) e script che la crea
-web/         interfaccia (JavaScript puro, nessuna build): core, grid, viewer, pano, editor, views, app
+web/         interfaccia (JavaScript puro, nessuna build): core, grid, viewer, player, pano, editor, views, app
 ```
 
 Da riga di comando: `.venv/bin/python -m lollos index` indicizza senza aprire l'interfaccia.

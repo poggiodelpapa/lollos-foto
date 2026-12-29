@@ -396,13 +396,14 @@ def _browser_ready(asset_id: int, src: Path) -> bool:
 def video(asset_id: int):
     """Il video per il visualizzatore: l'originale se il browser lo regge, altrimenti una copia sul Mac
     con le stesse immagini (non ricodificate) e l'audio convertito in AAC."""
-    r = _asset(asset_id)
-    src = _original_path(r)
-    if _browser_ready(asset_id, src):
-        return original(asset_id)
-    VIDEO_CACHE.mkdir(parents=True, exist_ok=True)
     out = VIDEO_CACHE / f"{asset_id}.mp4"
-    if not out.exists():
+    if out.exists():  # copia già pronta: basta quella, anche a disco scollegato
+        cache.videos.touch(out)
+    else:
+        src = _original_path(_asset(asset_id))
+        if _browser_ready(asset_id, src):
+            return original(asset_id)
+        VIDEO_CACHE.mkdir(parents=True, exist_ok=True)
         ffmpeg = config.tool("ffmpeg")
         if not ffmpeg:
             return original(asset_id)
@@ -421,8 +422,6 @@ def video(asset_id: int):
                     return original(asset_id)
                 tmp.replace(out)
                 cache.videos.added(out)
-    else:
-        cache.videos.touch(out)
     return FileResponse(out, media_type="video/mp4")
 
 

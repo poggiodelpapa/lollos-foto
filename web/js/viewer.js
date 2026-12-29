@@ -1,10 +1,12 @@
 // Visualizzatore a schermo intero: zoom, video, Motion Photo, presentazione, pannello info.
-import { L, $, $$, h, api, fmt, icon, toast, dialog, esc, subtypeIs, dayHash as dayHashOf } from "./core.js";
+import { L, $, h, api, fmt, icon, toast, dialog, esc, subtypeIs, dayHash as dayHashOf } from "./core.js";
 import { openEditor } from "./editor.js";
 import { geometry, openPano } from "./pano.js";
+import { openPlayer } from "./player.js";
 
 const root = $("#viewer");
 let S = null; // stato corrente
+let player = null; // video aperto (o Motion Photo in riproduzione)
 
 let closing = null;
 
@@ -39,12 +41,13 @@ export function closeViewer(viaHistory = false, fly = true) {
   S = null;
   miniMap?.remove(); miniMap = null;
   clearTimeout(idleTimer);
-  $$("video", root).forEach((v) => v.pause());
+  player?.video.pause();
   // la foto torna nella sua miniatura (flyBack) e il resto svanisce; senza miniatura visibile: dissolvenza
   root.classList.add("closing");
   root.classList.toggle("fly", flew);
   closing = setTimeout(() => {
     closing = null;
+    closePlayer();
     root.classList.remove("closing", "fly");
     root.style.backgroundColor = "";
     root.hidden = true;
@@ -116,10 +119,11 @@ function go(hash) {
 function dateHash() { return dayHashOf(cur()); }
 
 // ---------------------------------------------------------------- comandi che compaiono solo quando servono
-// Barra in alto, frecce e striscia di miniature stanno sopra la foto (che resta a tutto schermo): compaiono
+// Barra in alto, frecce, striscia di miniature e comandi dei video stanno sopra la foto (che resta a tutto schermo): compaiono
 // quando muovi il mouse, cambi foto o tocchi lo schermo, e svaniscono dopo un secondo di quiete.
 // Restano visibili finché il puntatore è sopra di loro.
-let idleTimer = null, overUi = false;
+let idleTimer = null;
+const overUi = () => $(".v-top:hover, .v-nav:hover, .v-strip:hover, .v-bar:hover, .v-bar:active", root);
 let touching = false, lastTouch = 0, glideRaf = 0;
 const ZMAX = 10;
 function wake(ms = 1000) {
@@ -128,7 +132,7 @@ function wake(ms = 1000) {
   clearTimeout(idleTimer);
   idleTimer = setTimeout(function rest() {
     if (!S) return;
-    if (overUi) { idleTimer = setTimeout(rest, 800); return; }
+    if (overUi()) { idleTimer = setTimeout(rest, 800); return; }
     root.classList.add("idle");
   }, ms);
 }
@@ -166,7 +170,7 @@ function build() {
     else if (a === "fav") toggleFav();
     else if (a === "info") toggleInfo();
     else if (a === "slide") S.slide ? stopSlideshow() : startSlideshow();
-    else if (a === "motion") playMotion();
+    else if (a === "motion") toggleMotion();
     else if (a === "pano") togglePano();
     else if (a === "edit") edit();
     else if (a === "reveal") reveal();
@@ -178,17 +182,16 @@ function build() {
   };
   stage.addEventListener("wheel", onWheel, { passive: false });
   root.classList.remove("idle");
-  overUi = false;
   stage.addEventListener("mousemove", () => wake());
-  stage.addEventListener("mouseleave", () => { overUi = false; clearTimeout(idleTimer); if (S) root.classList.add("idle"); });
-  for (const el of [$(".v-top", root), $(".v-strip", root), ...$$(".v-nav", root)]) {
-    el.addEventListener("mouseenter", () => { overUi = true; root.classList.remove("idle"); });
-    el.addEventListener("mouseleave", () => { overUi = false; wake(); });
-  }
-  // ---- gesti col mouse: doppio clic = ingrandisci/riduci, trascina = sposta la foto ingrandita
+  stage.addEventListener("mouseleave", () => { if (!S || $(".v-bar:active", root)) return; clearTimeout(idleTimer); root.classList.add("idle"); });
+  // un clic su un pulsante non gli dà la tastiera: Spazio deve restare play/pausa, non ripetere quel pulsante
+  stage.addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault(); });
+  // ---- gesti col mouse: doppio clic = ingrandisci/riduci (sui video: schermo intero), trascina = sposta la foto ingrandita
   let drag = null;
   stage.addEventListener("dblclick", (e) => {
-    if (Date.now() - lastTouch > 800 && e.target.closest(".v-media")) zoomTo(S.scale > 1 ? 1 : 2.5, e, true);
+    if (Date.now() - lastTouch <= 800 || !e.target.closest(".v-media")) return;
+    if (!player) zoomTo(S.scale > 1 ? 1 : 2.5, e, true);
+    else if (e.target === player.video) toggleFullscreen();
   });
   stage.addEventListener("pointerdown", (e) => {
     if (!S || e.pointerType !== "mouse" || S.scale <= 1 || !e.target.closest(".v-img")) return;
@@ -214,7 +217,7 @@ function build() {
   stage.addEventListener("touchstart", (e) => {
     if (!S) return;
     lastTouch = Date.now();
-    if (!t && (!e.target.closest(".v-media") || e.target.closest("video, button, .v-pano") || !$(".v-img", root))) return;
+    if (!t && (!e.target.closest(".v-media") || e.target.closest(".v-player, button, .v-pano") || !$(".v-img", root))) return;
     e.preventDefault(); // niente zoom della pagina né clic simulati: i gesti li gestisco io
     stopGlide();
     touching = true;
@@ -317,17 +320,23 @@ function build() {
 }
 
 document.addEventListener("keydown", (e) => {
-  if (!S || e.target.matches?.("input, textarea, select") || $("#dialog-root").children.length) return;
+  if (!S || e.metaKey || e.ctrlKey || e.altKey || e.target.matches?.("input, textarea, select") || $("#dialog-root").children.length) return;
   const k = e.key;
   if (S.draw && k === "Escape") { endFaceDraw(); e.stopPropagation(); return; }
-  if ((k === "p" || k === "P") && !e.metaKey && !e.ctrlKey && isPano(cur())) { togglePano(); e.stopPropagation(); return; }
+  if ((k === "p" || k === "P") && isPano(cur())) { togglePano(); e.stopPropagation(); return; }
   if (S.pano) { if (k === "Escape") { closePano(); e.stopPropagation(); } return; } // le frecce muovono la visuale
-  if (k === "Escape") closeViewer();
+  if (k === "Escape") { if (document.fullscreenElement) document.exitFullscreen(); else if (player?.loop) toggleMotion(); else closeViewer(); }
+  else if (player && e.shiftKey && (k === "ArrowLeft" || k === "ArrowRight")) { player.skip(k === "ArrowLeft" ? -5 : 5); wake(); }
   else if (k === "ArrowLeft") { step(-1); wake(); }
   else if (k === "ArrowRight") { step(1); wake(); }
   else if (k === "f" || k === "F") toggleFav();
   else if (k === "i" || k === "I") toggleInfo();
-  else if (k === " ") { if (!$("video", root)) { e.preventDefault(); S.slide ? stopSlideshow() : startSlideshow(); } }
+  else if (player && (k === "m" || k === "M")) { player.mute(); wake(); }
+  else if (k === " ") {
+    if (e.target.closest?.("button")) return; // pulsante scelto con Tab: Spazio preme quello
+    e.preventDefault();
+    if (S.slide) stopSlideshow(); else if (player) { player.toggle(); wake(); } else startSlideshow();
+  }
   else return;
   e.stopPropagation();
 });
@@ -347,7 +356,6 @@ function show(pos) {
   stopGlide();
   root.classList.remove("zoomed");
   const token = ++S.token, i = cur(), id = L.id[i];
-  root.classList.toggle("is-video", L.k[i] === 1);
   $(".v-nav.prev", root).hidden = pos === 0;
   $(".v-nav.next", root).hidden = pos === S.items.length - 1;
   $(".v-title", root).textContent = L.t[i] ? `${fmt.day(L.t[i])} · ${fmt.time(L.t[i])}` : "";
@@ -363,12 +371,13 @@ function show(pos) {
   renderMedia(id, L.k[i] === 1, L.th[i]);
   // mentre arrivano i dati della nuova foto il pannello mostra ancora quelli vecchi: li attenuo
   $(".v-info", root).classList.add("stale");
-  api.get(`/api/asset/${id}`).then((d) => {
+  S.loading = api.get(`/api/asset/${id}`);
+  S.loading.then((d) => {
     if (!S || token !== S.token) return;
     S.detail = d;
     if (S.scale > 1.05) sharpen(); // ingrandita prima che arrivassero i dati
     renderVersions();
-    if (!d.available) missingNote(d, token);
+    if (!d.available && !player) missingNote(d, token); // per un video decide playVideo: la copia sul Mac può bastare
     if (S.info) renderInfo();
   }).catch((e) => {
     if (!S || token !== S.token) return;
@@ -395,6 +404,7 @@ async function missingNote(d, token) {
   d.online = online;
   note(online
     ? "Questo file non c'è più sul disco: è stato cancellato o spostato. Lo tolgo dalla libreria; qui vedi l'anteprima rimasta sul Mac."
+    : d.kind === "video" ? "Hard disk scollegato: questo è solo un fotogramma. Il video si vede collegando il disco."
     : "Hard disk scollegato: vedo solo l'anteprima salvata sul Mac.");
 }
 
@@ -479,34 +489,78 @@ function switchVersion(id, kind) {
 }
 
 function renderMedia(id, isVideo, hasThumb) {
-  const box = $(".v-media", root), token = S.token;
-  box.innerHTML = "";
-  if (isVideo) {
-    const v = h("video", { class: "v-video", controls: true, autoplay: true, playsinline: true, poster: hasThumb ? `/api/thumb/${id}` : null, src: `/api/video/${id}` });
-    let fallback = false;
-    v.addEventListener("error", () => {
-      if (fallback || !S || token !== S.token) return;
-      fallback = true;
-      note("Questo formato non è riproducibile dal browser: lo converto (una volta sola)…");
-      v.src = `/api/playable/${id}`;
-      v.addEventListener("loadeddata", () => ($(".v-note", root).hidden = true), { once: true });
-      v.addEventListener("error", () => note("Impossibile riprodurre il video. È collegato l'hard disk?"), { once: true });
-    });
-    v.addEventListener("ended", () => { if (S?.slide) step(1); });
-    // i video con audio non leggibile dal browser vengono prima adattati sul Mac: qualche secondo la prima volta
-    const wait = setTimeout(() => { if (S && token === S.token && v.readyState < 2) note("Preparo il video per il browser (solo la prima volta)…"); }, 1200);
-    v.addEventListener("loadeddata", () => { clearTimeout(wait); if (S && token === S.token) $(".v-note", root).hidden = true; }, { once: true });
-    box.append(v);
-    return;
-  }
-  const img = h("img", { class: "v-img", alt: "", draggable: "false" });
-  if (hasThumb) img.src = `/api/thumb/${id}`;
-  img.classList.add("loading");
-  box.append(img);
+  closePlayer();
+  $(".v-media", root).innerHTML = "";
+  if (isVideo) playVideo(id, hasThumb); else showImage(id, hasThumb);
+}
+
+function showImage(id, hasThumb) {
+  const token = S.token, img = h("img", { class: "v-img loading", alt: "", draggable: "false", src: hasThumb ? `/api/thumb/${id}` : null });
+  $(".v-media", root).append(img);
   const big = new Image();
   big.onload = () => { if (S && token === S.token && !S.full) { img.src = big.src; img.classList.remove("loading"); } };
-  big.onerror = () => { if (S && token === S.token) { img.classList.remove("loading"); if (!hasThumb) note("Anteprima non disponibile: collega l'hard disk."); } };
+  big.onerror = () => {
+    if (!S || token !== S.token) return;
+    img.classList.remove("loading");
+    if (!hasThumb && $(".v-note", root).hidden) note("Anteprima non disponibile: collega l'hard disk.");
+  };
   big.src = `/api/preview/${id}`;
+}
+
+function playVideo(id, hasThumb) {
+  const token = S.token, mine = () => S && token === S.token;
+  // alcuni video vanno prima adattati sul Mac (audio che il browser non legge): qualche secondo, la prima volta
+  const wait = setTimeout(() => { if (mine()) note("Preparo il video…"); }, 1500);
+  let converted = false;
+  openIn({
+    src: `/api/video/${id}`, poster: hasThumb ? `/api/thumb/${id}` : null, onFullscreen: toggleFullscreen,
+    onReady: () => { clearTimeout(wait); $(".v-note", root).hidden = true; },
+    onEnded: () => { if (S?.slide) step(1); },
+    onError: async () => {
+      clearTimeout(wait);
+      const d = await S?.loading.catch(() => null);
+      if (!mine()) return;
+      if (d?.available && !converted) {
+        converted = true;
+        note("Converto il video in un formato leggibile (una volta sola)…");
+        player.load(`/api/playable/${id}`);
+        return;
+      }
+      // niente da riprodurre: resta il fotogramma, da guardare e ingrandire come una foto
+      closePlayer();
+      if (d && !d.available) missingNote(d, token); else note("Impossibile riprodurre questo video.");
+      showImage(id, hasThumb);
+    },
+  });
+}
+
+function openIn(options) {
+  closePlayer();
+  player = openPlayer(options);
+  $(".v-media", root).append(player.el);
+}
+
+function closePlayer() {
+  player?.destroy();
+  player = null;
+  $('[data-a="motion"]', root)?.classList.remove("on");
+}
+
+// La Motion Photo si muove al posto della foto, senza comandi: un clic (o Esc, o di nuovo "Motion") torna alla foto
+function toggleMotion() {
+  if (player) return closePlayer();
+  S.scale = 1; applyZoom();
+  openIn({
+    src: `/api/motion/${L.id[cur()]}`, loop: true, bar: false, onTap: closePlayer,
+    onError: () => { closePlayer(); toast("Video della Motion Photo non disponibile (serve l'hard disk)"); },
+  });
+  $('[data-a="motion"]', root).classList.add("on");
+}
+
+// Solo la parte con il video, non il pannello delle informazioni
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else $(".v-stage", root).requestFullscreen?.().catch(() => {});
 }
 
 function loadFull() {
@@ -547,7 +601,7 @@ function onWheel(e) {
     $(".v-strip-track", strip).scrollLeft += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     return;
   }
-  if (!$(".v-img", root)) return;
+  if (!$(".v-img", root) || player) return;
   e.preventDefault();
   if (S.draw) return; // mentre si disegna un riquadro la foto resta ferma
   if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY) * 2 && S.scale === 1) return;
@@ -665,6 +719,7 @@ async function toggleFav() {
 }
 
 function toggleInfo() {
+  if ($(".v-stage", root) === document.fullscreenElement) return; // lì il pannello non c'è
   S.info = !S.info;
   try { localStorage.setItem("lollos-info", S.info ? "1" : "0"); } catch {}
   const el = $(".v-info", root);
@@ -674,14 +729,6 @@ function toggleInfo() {
     setTimeout(() => el.classList.remove("opening"), 450);
     renderInfo();
   } else { miniMap?.remove(); miniMap = null; }
-}
-
-function playMotion() {
-  const id = L.id[cur()], box = $(".v-media", root);
-  if ($(".v-motion", box)) return;
-  const v = h("video", { class: "v-video v-motion", autoplay: true, playsinline: true, loop: true, controls: true, src: `/api/motion/${id}` });
-  v.addEventListener("error", () => { v.remove(); toast("Video della Motion Photo non disponibile (serve l'hard disk)"); });
-  box.append(v);
 }
 
 function edit() {
@@ -711,6 +758,7 @@ function isPano(i) {
 
 async function togglePano() {
   if (S.pano) return closePano();
+  closePlayer();
   const i = cur(), id = S.override ?? L.id[i], el = h("div", { class: "v-pano" });
   const mine = (S.pano = {}); // già "aperta" mentre arrivano i dati: un secondo clic la chiude
   $(".v-media", root).append(el);
@@ -727,10 +775,11 @@ async function togglePano() {
 }
 
 function startSlideshow() {
+  if (player?.loop) closePlayer();
   root.requestFullscreen?.().catch(() => {});
   $('[data-a="slide"]', root).innerHTML = icon("pause", 20);
   root.classList.add("slideshow");
-  S.slide = setInterval(() => { if (!$("video", root) || $("video", root).ended) step(1); }, 4000);
+  S.slide = setInterval(() => { if (!player || player.video.ended) step(1); }, 4000);
 }
 // Esc esce dallo schermo intero senza passare da qui: anche la presentazione finisce, non continua in finestra
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) stopSlideshow(); });
@@ -889,6 +938,7 @@ function startFaceDraw() {
   if (S.override != null) switchVersion(d.id, d.kind); // i volti stanno sulla versione principale dello scatto
   stopSlideshow();
   closePano();
+  closePlayer();
   endFaceDraw();
   const img = $(".v-img", root);
   if (!img) return;

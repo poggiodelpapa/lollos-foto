@@ -113,10 +113,10 @@ $("#search-form").addEventListener("submit", (e) => {
   $("#search-input").blur();
 });
 // Nell'app macOS suona l'avviso di "comando non valido" per ogni tasto che la pagina non dichiara gestito, anche se
-// l'ha usato. Lo dichiaro qui per tutti (visualizzatore, dialoghi, mappa…). Restano al sistema: campi e video, le
+// l'ha usato. Lo dichiaro qui per tutti (visualizzatore, dialoghi, mappa…). Restano al sistema: i campi, le
 // scorciatoie, i tasti che scorrono la pagina o premono un pulsante, ed Esc a schermo intero (serve per uscirne).
 window.addEventListener("keydown", (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input, textarea, select, video, [contenteditable]")) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input, textarea, select, [contenteditable]")) return;
   if (e.key === "Escape" ? !document.fullscreenElement : e.key === "ArrowLeft" || e.key === "ArrowRight" || (e.key.length === 1 && e.key !== " ")) e.preventDefault();
   // frecce su/giù, Pagina su/giù, Inizio, Fine: se la tastiera non è su niente, scorrono la pagina; a foto aperta non servono
   if (document.activeElement !== document.body || $("#dialog-root").children.length) return;
