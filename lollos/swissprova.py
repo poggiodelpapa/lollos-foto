@@ -3,7 +3,8 @@
 Il ritocco grafico (swiss/theme.css) e il riconoscimento del link (swiss/bridge.js) dipendono da com'è fatto
 il sito, che può cambiare senza preavviso. Questa prova apre la finestra vera e controlla, in circa 15 secondi:
 
-1. sul sito vero: c'è ancora il modulo di invio con il campo dei file e i colori di Lollos prendono effetto;
+1. sul sito vero: c'è ancora il modulo di invio con il campo dei file, i colori di Lollos prendono effetto e uno
+   zip di prova si aggiunge da solo al modulo (senza premere "Trasferisci": non parte);
 2. sulla ricostruzione della schermata di caricamento (swiss/prove/avanzamento.js): compare la barra di
    Lollos, si muove, e il riquadro animato del sito è nascosto;
 3. sulla ricostruzione della pagina finale (swiss/prove/pagina-finale.js): il link e la scadenza vengono
@@ -15,8 +16,10 @@ Le ricostruzioni vanno aggiornate se il sito cambia struttura (insieme a bridge.
 from __future__ import annotations
 
 import json
+import tempfile
 import threading
 import time
+import zipfile
 from pathlib import Path
 
 from . import swisswin
@@ -53,6 +56,18 @@ PROGRESS_CHECK = """JSON.stringify((() => { """ + VISIBLE + """
   };
 })())"""
 
+FORM_CHECK = """JSON.stringify((() => { """ + VISIBLE + """
+  const form = document.querySelector("#app main form");
+  const field = (n) => form.querySelector(`[aria-label^="${n}"]`);
+  const go = form.querySelector("button[type=submit]");
+  return {
+    "«Trasferisci» c'è, con il colore di Lollos": visible(go) && getComputedStyle(go).backgroundColor === "rgb(75, 95, 224)",
+    "«Link» è già scelto": /Link/.test(form.querySelector("button[aria-pressed=true]")?.textContent || ""),
+    "il campo per la propria e-mail si vede": visible(field("Il tuo indirizzo e-mail")),
+    "titolo e messaggio facoltativi sono nascosti": !visible(field("Titolo")) && !visible(field("Messaggio")),
+  };
+})())"""
+
 FINAL_CHECK = """JSON.stringify((() => { """ + VISIBLE + """
   const hidden = (el) => !!el && !visible(el);
   const logo = document.querySelector(".lollos-logo");
@@ -73,8 +88,10 @@ FINAL_CHECK = """JSON.stringify((() => { """ + VISIBLE + """
 
 
 class _Runner:
-    def __init__(self, window, shots: Path | None) -> None:
+    def __init__(self, window, shots: Path | None, sample: Path, picker: dict) -> None:
         self.window = window
+        self.zip = sample
+        self.picker = picker
         self.shots = shots
         self.found: dict | None = None
         self.ok = True
@@ -136,6 +153,15 @@ class _Runner:
                         else {"il modulo di invio compare entro 20 secondi": False})
             self.snapshot("1-modulo")
 
+            # come nell'uso vero: lo zip (qui uno minuscolo) entra nel modulo da solo. Non parte niente: "Trasferisci" non si preme
+            added, ev = [], threading.Event()
+            swisswin.add_zip(self.window, self.zip, self.picker, lambda ok: (added.append(ok), ev.set()))
+            ev.wait(15)
+            time.sleep(0.6)
+            self.report("   Zip nel modulo", {"lo zip viene aggiunto da solo": added == [True],
+                                              **(json.loads(self.js(FORM_CHECK)) if added == [True] else {})})
+            self.snapshot("1-zip-aggiunto")
+
             self.js((PROVE / "avanzamento.js").read_text(encoding="utf-8"))
             time.sleep(1.6)  # la barra si aggiorna ogni 400 ms, la ricostruzione sale del 4% ogni 400 ms
             self.report("2. Caricamento in corso (ricostruzione)", json.loads(self.js(PROGRESS_CHECK)))
@@ -167,9 +193,14 @@ def run(shots: Path | None = None) -> int:
     def found(msg: dict) -> None:
         holder["runner"].found = msg   # nella prova la finestra non si chiude da sola
 
-    window = swisswin.open_site("Prova — Invia con SwissTransfer", found, on_ready=lambda: holder["runner"].ready.set())
-    runner = holder["runner"] = _Runner(window, shots)
-    threading.Thread(target=runner.steps, daemon=True).start()
-    print("Prova della finestra di SwissTransfer (non carica né invia nulla)…", flush=True)
-    swisswin.start()
+    with tempfile.TemporaryDirectory() as tmp:
+        sample = Path(tmp) / "Prova di Lollos – città.zip"  # accenti e trattini, come nei nomi veri
+        with zipfile.ZipFile(sample, "w") as z:
+            z.writestr("prova.txt", "prova")
+        picker = swisswin._patch_file_picker(sample)
+        window = swisswin.open_site("Prova — Invia con SwissTransfer", found, on_ready=lambda: holder["runner"].ready.set())
+        runner = holder["runner"] = _Runner(window, shots, sample, picker)
+        threading.Thread(target=runner.steps, daemon=True).start()
+        print("Prova della finestra di SwissTransfer (non carica né invia nulla)…", flush=True)
+        swisswin.start()
     return 0 if runner.ok else 1

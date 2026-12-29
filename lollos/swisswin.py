@@ -9,7 +9,8 @@ Cosa fa, e cosa no:
   restano quelli del sito, gestiti dal sito;
 - sopra ci mette uno stile (colori, caratteri, spazi di Lollos) e nasconde intestazione, piè di pagina e
   sfondi, come farebbe un'estensione del browser. Se il sito cambia, si perde solo il ritocco grafico;
-- quando l'utente apre il selettore dei file, propone direttamente lo zip appena creato;
+- aggiunge da sola al modulo lo zip appena creato; se non ci riesce, lo propone quando l'utente sceglie i file.
+  L'invio parte solo quando l'utente preme "Trasferisci";
 - quando nella pagina compare il link del trasferimento lo scrive su stdout (una riga JSON) e si chiude.
 Cookie e accettazione delle condizioni restano salvati sul Mac, così la volta dopo non vengono richiesti.
 """
@@ -20,6 +21,8 @@ import base64
 import json
 import sys
 import threading
+import time
+import unicodedata
 from pathlib import Path
 
 import webview
@@ -57,6 +60,9 @@ def _inject(window, on_found) -> None:
              f" (document.head || document.documentElement).append(s); window.__lollosLogo = {json.dumps(logo_uri)}; }})();\n{js}"
 
     def install():
+        import AppKit
+        if logo.exists():  # nel Dock il logo di Lollos, non quello di Python
+            AppKit.NSApp.setApplicationIconImage_(AppKit.NSImage.alloc().initWithContentsOfFile_(str(logo)))
         script = WebKit.WKUserScript.alloc().initWithSource_injectionTime_forMainFrameOnly_(
             source, WebKit.WKUserScriptInjectionTimeAtDocumentEnd, True)
         view.configuration().userContentController().addUserScript_(script)  # per i caricamenti futuri
@@ -78,7 +84,7 @@ def _inject(window, on_found) -> None:
     poll()
 
 
-def _patch_file_picker(zip_path: Path) -> None:
+def _patch_file_picker(zip_path: Path) -> dict:
     """La prima volta che la pagina chiede un file, rispondo con lo zip senza aprire il Finder."""
     from webview.platforms import cocoa
 
@@ -92,6 +98,53 @@ def _patch_file_picker(zip_path: Path) -> None:
         return original(self, dialog_type, str(zip_path.parent), allow_multiple, save_filename, file_filter, main_thread)
 
     cocoa.BrowserView.create_file_dialog = create_file_dialog
+    return state
+
+
+def add_zip(window, zip_path: Path, picker: dict, on_result=None) -> None:
+    """Aggiunge lo zip al modulo da sola, usando il campo dei file del sito (mai quello delle cartelle).
+
+    Non passa dal pulsante "+": il sito a volte apre subito la scelta dei file, a volte un menu. Riprovo qualche
+    volta, perché appena caricata la pagina può non essere ancora pronta; se non va, resta il "+" a mano."""
+    from PyObjCTools import AppHelper
+    name = json.dumps(unicodedata.normalize("NFC", zip_path.name))
+    view = webkit_view(window)
+
+    def js(code: str):
+        box, ev = {}, threading.Event()
+
+        def got(result, error):  # deve restituire None, altrimenti WebKit chiude il programma
+            box["r"] = result
+            ev.set()
+        AppHelper.callAfter(view.evaluateJavaScript_completionHandler_, code, got)
+        ev.wait(5)
+        return box.get("r")
+
+    def there(seconds: float) -> bool:
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if js(f"(document.querySelector('main')?.textContent || '').normalize('NFC').includes({name})"):
+                return True
+            time.sleep(0.15)
+        return False
+
+    def run():
+        ok = False
+        for _ in range(6):
+            picker["used"] = False
+            if js("(() => { const i = document.querySelector('main form input[type=file]:not([webkitdirectory])');"
+                  " if (!i) return false; i.value = ''; i.click(); return true; })()"):
+                ok = there(1.5)
+            else:
+                time.sleep(0.5)
+            if ok:
+                break
+        if not ok:
+            picker["used"] = False
+            emit(event="warning", message="zip non aggiunto da solo")
+        if on_result:
+            on_result(ok)
+    threading.Thread(target=run, daemon=True).start()
 
 
 def _fade_out(window, seconds: float = 0.25) -> None:
@@ -161,9 +214,9 @@ def main() -> None:
         emit(event="link", link=msg.get("link"), expires=msg.get("expires"))
         _fade_out(window)  # il resto lo mostra Lollos, con il logo
 
-    window = open_site("Invia con SwissTransfer — swisstransfer.com", found)
+    picker = _patch_file_picker(zip_path)
+    window = open_site("Invia con SwissTransfer — swisstransfer.com", found, lambda: add_zip(window, zip_path, picker))
     window.events.closed += lambda: emit(event="closed")
-    _patch_file_picker(zip_path)
     emit(event="open")
     start()
 
