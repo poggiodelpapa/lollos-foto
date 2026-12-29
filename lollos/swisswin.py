@@ -7,8 +7,8 @@ Si avvia come processo separato (le finestre native vogliono il thread principal
 Cosa fa, e cosa no:
 - carica https://www.swisstransfer.com così com'è: controlli anti-bot, codice via email e condizioni d'uso
   restano quelli del sito, gestiti dal sito;
-- sopra ci mette uno stile (colori, caratteri, spazi di Lollos) e nasconde intestazione, piè di pagina e
-  sfondi, come farebbe un'estensione del browser. Se il sito cambia, si perde solo il ritocco grafico;
+- non ne cambia l'aspetto. Chi vuole può aggiungere un ritocco suo, come con un'estensione del browser: i file
+  theme.css e theme.js in DATA_DIR/swiss, se ci sono, si caricano sopra la pagina;
 - aggiunge da sola al modulo lo zip appena creato; se non ci riesce, lo propone quando l'utente sceglie i file.
   L'invio parte solo quando l'utente preme "Trasferisci";
 - quando nella pagina compare il link del trasferimento lo scrive su stdout (una riga JSON) e si chiude.
@@ -17,7 +17,6 @@ Cookie e accettazione delle condizioni restano salvati sul Mac, così la volta d
 from __future__ import annotations
 
 import argparse
-import base64
 import json
 import sys
 import threading
@@ -32,6 +31,7 @@ from . import config
 SITE = "https://www.swisstransfer.com/it"
 ASSETS = Path(__file__).with_name("swiss")
 STORAGE = config.DATA_DIR / "swisstransfer"
+PERSONAL = config.DATA_DIR / "swiss"   # ritocco personale, facoltativo
 
 
 def emit(**msg) -> None:
@@ -45,19 +45,22 @@ def webkit_view(window):
 
 
 def _inject(window, on_found) -> None:
-    """Stile e script entrano con i meccanismi di WebKit (WKUserScript, evaluateJavaScript), come in
+    """Gli script entrano con i meccanismi di WebKit (WKUserScript, evaluateJavaScript), come in
     un'estensione del browser: non passano dalla pagina, quindi non toccano le sue regole di sicurezza.
     on_found riceve {"link", "expires"} quando lo script trova il link nella pagina."""
     import WebKit
     from PyObjCTools import AppHelper
 
-    css = (ASSETS / "theme.css").read_text(encoding="utf-8")
-    js = (ASSETS / "bridge.js").read_text(encoding="utf-8")
+    source = (ASSETS / "bridge.js").read_text(encoding="utf-8")
+    css, extra = PERSONAL / "theme.css", PERSONAL / "theme.js"
+    if css.exists():
+        source += "\n(() => { if (document.getElementById('lollos-theme')) return; const s = document.createElement('style');"\
+                  f" s.id = 'lollos-theme'; s.textContent = {json.dumps(css.read_text(encoding='utf-8'))};"\
+                  " (document.head || document.documentElement).append(s); })();"
+    if extra.exists():
+        source += "\n" + extra.read_text(encoding="utf-8")
     view = webkit_view(window)
-    logo = config.WEB_DIR / "img" / "logo-512.png"  # il logo di Lollos, al posto dell'illustrazione del sito
-    logo_uri = "data:image/png;base64," + base64.b64encode(logo.read_bytes()).decode() if logo.exists() else ""
-    source = f"(() => {{ const s = document.createElement('style'); s.id = 'lollos-theme'; s.textContent = {json.dumps(css)};"\
-             f" (document.head || document.documentElement).append(s); window.__lollosLogo = {json.dumps(logo_uri)}; }})();\n{js}"
+    logo = config.WEB_DIR / "img" / "logo-512.png"
 
     def install():
         import AppKit
@@ -165,7 +168,7 @@ def _fade_out(window, seconds: float = 0.25) -> None:
 
 
 def open_site(title: str, on_found, on_ready=None):
-    """Crea la finestra sul sito e, al primo caricamento, inietta stile e script. Va seguita da start()."""
+    """Crea la finestra sul sito e, al primo caricamento, inietta gli script. Va seguita da start()."""
     window = webview.create_window(title, SITE, width=760, height=840, min_size=(560, 640),
                                    background_color="#F4F5F8", text_select=True)
     state = {"injected": False}
@@ -196,7 +199,7 @@ def main() -> None:
     ap.add_argument("--zip")
     ap.add_argument("--name", default="")
     ap.add_argument("--count", type=int, default=0)
-    ap.add_argument("--prova", action="store_true", help="controlla che il ritocco del sito funzioni ancora")
+    ap.add_argument("--prova", action="store_true", help="controlla che la finestra funzioni ancora con il sito di oggi")
     ap.add_argument("--immagini", help="con --prova: cartella dove salvare un'immagine per ogni passo")
     a = ap.parse_args()
     if a.prova:
