@@ -58,6 +58,13 @@ def main() -> None:
             config.clear_session_cache()
             os._exit(0)
         signal.signal(signal.SIGHUP, on_close)
+        if "--app" in sys.argv:  # avviata da Lollos Foto.app: quando l'app si chiude, lo stdin finisce ed esco
+
+            def follow_app():
+                while os.read(0, 1024):
+                    pass
+                on_close()
+            threading.Thread(target=follow_app, daemon=True).start()
         print(f"{config.APP_NAME} → {url}   (Ctrl+C o chiudi questa finestra per uscire)")
         uvicorn.run("lollos.server:app", host="127.0.0.1", port=port, log_level="warning")
 

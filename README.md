@@ -5,17 +5,29 @@ Gira tutta sul Mac: nessun account, nessun upload. Serve internet solo per lo sf
 
 ## Avvio
 
-Doppio clic su **`avvia.command`** (oppure da Terminale: `./avvia.command`).
-Si apre il browser su <http://127.0.0.1:8377>. Per chiudere: `Ctrl+C` nella finestra del Terminale.
+Apri **Lollos Foto** dal launcher o da Spotlight (è in Applicazioni): parte il server e si apre la finestra
+dell'app, senza browser. Chiudere la finestra non chiude l'app: resta nel Dock e un clic la riapre. "Esci" (`⌘Q`) ferma
+tutto (se c'è un'analisi o un import in corso, prima chiede). I link a siti esterni si aprono nel browser, i file salvati
+vanno in Download. "Apri nel browser" è nel menu Vista.
 
-La prima volta macOS può chiedere il permesso di accedere alla cartella Documenti e al disco esterno: va concesso.
+La finestra usa WebKit, il motore web di macOS: Firefox su Mac non permette di creare app a sé. Se il server è già
+acceso da `avvia.command`, l'app usa quello e uscendo lo lascia acceso.
+
+L'app è solo un guscio: il programma resta in questa cartella. Se la sposti, cambi il logo o modifichi
+`app/avviatore.m`, rilancia `./app/crea-app.sh` per ricrearla. Se non parte, i messaggi sono in `cache/app.log`.
+
+In alternativa, doppio clic su `avvia.command`: server nel Terminale e interfaccia nel browser, su <http://127.0.0.1:8377>
+(si chiude con `Ctrl+C`).
+
+La prima volta macOS può chiedere il permesso di accedere alla cartella Documenti e al disco esterno: va concesso. Lo richiede una volta anche
+dopo ogni `app/crea-app.sh`, perché per macOS l'app ricreata è un'app nuova.
 
 ## Come funziona
 
 | Cosa | Dove |
 | --- | --- |
 | Foto e video originali | sull'hard disk, in `/Volumes/Lollo/Foto` (si cambia da Impostazioni) |
-| Database, miniature, volti, modelli | sul Mac, in `~/Library/Application Support/LollosFoto` |
+| Database, miniature, volti, modelli | sul Mac, nella cartella `cache` del progetto (fuori da git) |
 
 - **Gli originali vengono solo letti.** L'app non modifica, sposta o cancella mai i file della libreria.
   "Nascondi" e gli album agiscono solo sul database.
@@ -24,7 +36,7 @@ La prima volta macOS può chiedere il permesso di accedere alla cartella Documen
 - **File cancellati o spostati a mano** dal Finder: con il disco collegato l'app se ne accorge da sola
   (all'apertura e quando apri quella foto) e li toglie dalla libreria. Un disco staccato non conta come
   cancellazione: in quel caso le foto restano, con l'anteprima salvata sul Mac.
-- **Ad app chiusa non gira nulla**: niente servizi in sottofondo. Si apre quando serve e si chiude con `Ctrl+C`.
+- **Ad app chiusa non gira nulla**: niente servizi in sottofondo. Si apre quando serve e si chiude con "Esci".
 - **Aggiorna la libreria** (in basso a sinistra o in Impostazioni) cerca i file nuovi e li analizza.
   È riprendibile: se lo interrompi riparte da dove era. Un file corrotto non la blocca: exiftool, ffmpeg e sips
   hanno un tempo massimo, e il file che non risponde viene saltato (la data arriva dal nome o dalla cartella).
@@ -35,7 +47,7 @@ La prima volta macOS può chiedere il permesso di accedere alla cartella Documen
 ## Funzioni
 
 - Timeline per giorno con barra degli anni, visualizzatore con zoom, striscia di miniature delle foto vicine,
-  video, Motion Photo, foto a 360°, presentazione
+  video, Motion Photo, panorami da esplorare, presentazione
 - Ricerca che capisce la richiesta: luoghi fino a quartieri, stazioni e monumenti ("Tiburtina", "Navona"),
   anni e mesi ("agosto 2025"), persone, tipi ("video 2026") e contenuto ("tramonto al mare"), anche combinati
   ("pizza roma 2025"). Ciò che ha capito lo mostra in alto. Le schede dei risultati sono sempre nello stesso
@@ -62,11 +74,15 @@ La prima volta macOS può chiedere il permesso di accedere alla cartella Documen
 - Cartelle fuori dalla home (di serie "Grandi Apparizioni"): indicizzate e visibili da Cartelle e ricerca, ma non
   nella timeline di Foto. Si cambiano in Impostazioni
 - Video: quelli con audio che il browser non legge (Olympus in PCM, alcuni Pixel) vengono adattati sul Mac alla
-  prima apertura, senza ricodificare le immagini (al massimo 2 GB). Queste copie si cancellano quando chiudi l'app (Ctrl+C o
+  prima apertura, senza ricodificare le immagini (al massimo 2 GB). Queste copie si cancellano quando chiudi l'app ("Esci", `Ctrl+C` o
   chiudendo la finestra del Terminale) e comunque al successivo avvio. "Mostra nel Finder" apre la cartella
   dell'originale
 - Pannello informazioni: clic su un volto con nome apre la persona, su "Chi è?" chiede il nome; la x piccola
-  in alto a destra toglie il volto dalla foto (con conferma)
+  in alto a destra toglie il volto dalla foto (con conferma). "Aggiungi" (sotto i volti) aggiunge a mano una persona
+  che il riconoscimento non ha trovato: si trascina un riquadro sulla foto attorno a lei (i volti già noti restano
+  visibili come guida, `Esc` annulla) e si sceglie il nome. Se nel riquadro c'è un volto riconoscibile, viene usato
+  anche per riconoscere quella persona nelle altre foto; se no (di spalle, coperta) vale solo per questa foto.
+  I volti aggiunti a mano restano anche quando la foto viene rianalizzata, senza doppioni
 - "Cose": circa 140 categorie riconosciute automaticamente sul modello di Google Photos (Selfie, Pizza, Gatti,
   Tramonti, Treni, Documenti, Appunti…), cercabili per nome con sinonimi e plurali. Il dizionario è in
   `lollos/vocab.py`: una riga per categoria, si può estendere e poi premere "Aggiorna la libreria"
@@ -80,17 +96,17 @@ La prima volta macOS può chiedere il permesso di accedere alla cartella Documen
   mostrati) e premi "Condividi" nella barra di selezione, poi "Crea e invia". Gli originali vengono copiati così come
   sono (con data e posizione dello scatto) in uno zip nella cartella Download del Mac; se interrompi, lo zip a metà
   viene tolto. Si apre poi la finestra "Invia con SwissTransfer": è il sito vero di SwissTransfer, con sopra lo stile
-  di Lollos (colori, caratteri, niente sfondi e pubblicità del servizio Pro). Quando il sito chiede un file, propone
-  subito lo zip. Controlli anti-bot, codice via email e condizioni d'uso restano quelli del sito: la prima volta
-  vanno accettate le condizioni, poi restano salvate sul Mac (`LollosFoto/swisstransfer`). Appena la pagina mostra
+  di Lollos (colori, caratteri, niente sfondi e pubblicità del servizio Pro). Lo zip si aggiunge da solo
+  al modulo; l'invio parte solo premendo "Trasferisci". Controlli anti-bot, codice via email e condizioni d'uso restano quelli del sito: la prima volta
+  vanno accettate le condizioni, poi restano salvate sul Mac (`cache/swisstransfer`). Appena la pagina mostra
   il link, la finestra si chiude con una dissolvenza e Lollos mostra il link con il logo
   (`web/img/logo.png`, lo stesso dell'app; le misure piccole `logo-32/64/180/256/512.png` sono ricavate da lì) e il
   pulsante "Copia". Lì "Sposta lo zip nel Cestino" toglie lo zip da Download (è già su SwissTransfer; dal Cestino si
   recupera). I link restano in Impostazioni → Condivisioni con la scadenza; quelli scaduti stanno sotto "Mostra
   scaduti". Oltre i 50 GB (il limite di SwissTransfer per invio) Lollos avvisa prima e crea solo lo zip.
   Se il sito cambia aspetto si perde solo il ritocco grafico (`lollos/swiss/theme.css`). Per controllare che tutto
-  funzioni ancora: `.venv/bin/python -m lollos.swisswin --prova` (circa 10 secondi, non carica nulla: apre il sito,
-  controlla modulo e colori, poi prova barra di caricamento e pagina finale sulle ricostruzioni in `lollos/swiss/prove/`;
+  funzioni ancora: `.venv/bin/python -m lollos.swisswin --prova` (circa 15 secondi, non invia nulla: apre il sito,
+  controlla modulo e colori, aggiunge uno zip di prova, poi prova barra di caricamento e pagina finale sulle ricostruzioni in `lollos/swiss/prove/`;
   con `--immagini <cartella>` salva un'immagine per passo)
 - Pile: RAW+JPG, originale+modificata e scatti COVER/ORIGINAL del Pixel compaiono come un solo elemento.
   Nel visualizzatore, in alto sopra la foto, un selettore passa da una versione all'altra con nomi chiari
@@ -99,14 +115,18 @@ La prima volta macOS può chiedere il permesso di accedere alla cartella Documen
 - Duplicati identici e scatti quasi identici (solo segnalati, mai cancellati)
 - Editor: ritaglio, rotazione, luminosità/contrasto/saturazione; salva una copia in Download, mai sull'originale
 - Import guidato dal telefono Android o da una cartella
-- Copia di sicurezza del database (ultime 2, in `LollosFoto/backups`): fatta solo quando apri l'app e qualcosa è cambiato
+- Copia di sicurezza del database (ultime 2, in `cache/backups`): fatta solo quando apri l'app e qualcosa è cambiato
 - Cartelle escluse dall'indicizzazione (Impostazioni → Cartelle escluse)
 
 Mappa: all'ultimo livello di zoom ingrandisce i riquadri del livello 18 (quelli del 19 OpenStreetMap li disegna solo
 su richiesta e spesso tardano); un riquadro che non arriva viene richiesto di nuovo da solo, e nel frattempo resta
 quello del livello precedente.
 
-Tasti nel visualizzatore: `←` `→` naviga, `F` preferito, `I` informazioni, `Spazio` presentazione, `Esc` chiude.
+Tasti nel visualizzatore: `←` `→` naviga, `F` preferito, `I` informazioni, `Spazio` presentazione a schermo intero (`Esc` la termina), `P` panorama, `Esc` chiude.
+Panorami: "Panorama" in alto apre la foto come una scena da girare (trascina o frecce; rotella, pizzico, `+` e `-` per lo
+zoom; `Esc` torna alla foto). Dove la foto non arriva ci sono i suoi colori sfocati (`web/js/pano.js`). I file con i dati GPano
+(Pixel 7a) dicono quanti gradi coprono; per gli altri (Pixel 9a, Redmi) l'ampiezza è stimata: il lato corto vale 59°,
+e se il telefono era inclinato le linee dritte possono restare un po' curve.
 Clic sulla data in alto (o nel pannello informazioni) porta a quel giorno nella timeline.
 Nel pannello informazioni, "Mostra indirizzo" chiede a OpenStreetMap il nome del posto e l'indirizzo
 ("Porsche Museum, Stoccarda — Porscheplatz 5, 70435 Stoccarda"): è l'unico caso in cui le coordinate di una foto
@@ -164,7 +184,8 @@ lollos/      backend Python (FastAPI + SQLite)
   share.py     zip da condividere, link salvati     swisswin.py  finestra di SwissTransfer (pywebview)
   swissprova.py prova automatica della finestra     swiss/       stile, script e ricostruzioni per la prova
   cache.py     tetti di spazio di anteprime e video server.py    API e server web
-web/         interfaccia (JavaScript puro, nessuna build): core, grid, viewer, editor, views, app
+app/         finestra di Lollos Foto.app (Objective-C, WebKit) e script che la crea
+web/         interfaccia (JavaScript puro, nessuna build): core, grid, viewer, pano, editor, views, app
 ```
 
 Da riga di comando: `.venv/bin/python -m lollos index` indicizza senza aprire l'interfaccia.
