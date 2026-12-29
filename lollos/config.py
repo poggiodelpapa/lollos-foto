@@ -1,8 +1,9 @@
 """Percorsi e configurazione.
 
 Gli originali restano sull'hard disk (library_root) e non vengono mai modificati.
-Database, miniature e modelli vivono sul Mac in DATA_DIR, così l'app è veloce e la
-libreria resta sfogliabile (solo miniature) anche con il disco scollegato.
+Database, miniature e modelli vivono sul Mac in DATA_DIR (la cartella "cache" del progetto), così
+l'app è veloce, resta tutta in una cartella e la libreria è sfogliabile (solo miniature) anche con il
+disco scollegato.
 """
 from __future__ import annotations
 
@@ -21,7 +22,13 @@ for _var in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
 APP_NAME = "Lollos Foto"
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 WEB_DIR = PROJECT_DIR / "web"
-DATA_DIR = Path(os.environ.get("LOLLOS_DATA") or Path.home() / "Library/Application Support/LollosFoto")
+DATA_DIR = Path(os.environ.get("LOLLOS_DATA") or PROJECT_DIR / "cache")
+
+# Le versioni precedenti tenevano i dati in ~/Library/Application Support/LollosFoto: se sono ancora
+# lì e la cartella del progetto non ne ha, li sposto (stesso disco: è solo un cambio di nome, immediato).
+_OLD_DATA_DIR = Path.home() / "Library/Application Support/LollosFoto"
+if "LOLLOS_DATA" not in os.environ and _OLD_DATA_DIR.is_dir() and not DATA_DIR.exists():
+    shutil.move(str(_OLD_DATA_DIR), str(DATA_DIR))
 DB_PATH = DATA_DIR / "lollos.db"
 THUMB_DIR = DATA_DIR / "thumbs"
 PREVIEW_DIR = DATA_DIR / "previews"
