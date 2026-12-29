@@ -104,8 +104,8 @@ e il server si ferma da solo: in sottofondo non resta nulla.
 i nomi dei luoghi. *Roma* e *Rome* trovano le stesse foto in entrambe, e un test fallisce se a una frase manca la traduzione.
 
 **Prima la privacy: nessuna foto esce dal tuo Mac, a meno che non la condivida tu.** Volti, testo e ricerca si elaborano in locale. A
-OpenStreetMap arrivano solo i nomi delle tue città, i luoghi che cerchi e la zona di mappa sullo schermo; la posizione GPS di una foto parte
-solo quando premi *Mostra indirizzo*. Nella guida c'è [tutto ciò che esce dal Mac, quando e verso chi](docs/GUIDA.md#cosa-esce-dal-mac).
+OpenStreetMap arrivano solo i nomi delle tue città e dei paesi, i luoghi che cerchi e la zona di mappa sullo schermo; la posizione GPS di una
+foto parte solo quando premi *Mostra indirizzo*. Nella guida c'è [tutto ciò che esce dal Mac, quando e verso chi](docs/GUIDA.md#cosa-esce-dal-mac).
 
 ## Provala
 

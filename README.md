@@ -102,8 +102,8 @@ server stops by itself, so nothing is left running in the background.
 change too. Searching for *Rome* or *Roma* finds the same photos in both, and a test fails if a sentence is missing its translation.
 
 **Privacy first: no photo ever leaves your Mac, unless you share it.** Faces, text and search are all worked out locally. OpenStreetMap only
-gets the names of your cities, the places you look up and the area of the map on screen; the GPS position of a photo is sent only when you
-press *Show address*. The guide lists [everything that leaves the Mac, when and to whom](docs/GUIDE.md#what-leaves-the-mac).
+gets the names of your cities and countries, the places you look up and the area of the map on screen; the GPS position of a photo is sent
+only when you press *Show address*. The guide lists [everything that leaves the Mac, when and to whom](docs/GUIDE.md#what-leaves-the-mac).
 
 ## Run it
 
