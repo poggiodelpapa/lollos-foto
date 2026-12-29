@@ -5,7 +5,7 @@ veloce sui chip Apple. Il testo trovato finisce in un indice di ricerca nel data
 
 Per essere più precisi:
 - a Vision si passano come "parole note" i nomi di luogo della libreria (città, quartieri,
-  monumenti), così "Fossoli" non diventa "Fossoll";
+  monumenti), così "Rivoli" non diventa "Rivoll";
 - oltre alla lettura migliore si indicizzano anche le alternative che Vision considera
   plausibili per ogni riga (servono alla ricerca, non vengono mostrate);
 - se una parola non compare da nessuna parte, la ricerca prova le parole scritte quasi uguali
@@ -125,7 +125,7 @@ def read_photo(im: Image.Image, words: list[str] | None = None) -> tuple[str, st
     if not text:
         return "", ""
     # Seconda lettura sempre, quando c'è del testo: Vision sbaglia anche righe che dà per sicure
-    # ("Fossoll" con fiducia 1.0), e i tasselli a piena risoluzione le correggono.
+    # ("Rivoll" con fiducia 1.0), e i tasselli a piena risoluzione le correggono.
     W, H = im.size
     lines = text.split("\n")
     seen = {_norm(l) for l in lines}
@@ -271,7 +271,7 @@ def find(tokens: list[str], allowed: set[int] | None = None, limit: int = 2000) 
     ids = _query(_match(tokens), allowed, limit)
     if ids:
         return ids, []
-    # nessuna corrispondenza esatta: provo le letture con una lettera diversa ("Fossoll" per "Fossoli")
+    # nessuna corrispondenza esatta: provo le letture con una lettera diversa ("Rivoll" per "Rivoli")
     used: list[str] = []
     parts = []
     for t in tokens:

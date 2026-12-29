@@ -20,8 +20,9 @@ export function foto(ctx, focus) {
   if (!L.n) {
     head.append(h("div", { class: "welcome" },
       h("h1", {}, "Benvenuto in Lollos Foto"),
-      h("p", {}, ctx.status?.online ? "La libreria è vuota: avvia l'indicizzazione per leggere le foto dal disco. Gli originali non vengono mai modificati." : "Collega l'hard disk con le foto, poi avvia l'indicizzazione."),
-      h("button", { class: "btn primary", disabled: !ctx.status?.online, onclick: () => ctx.startIndex() }, "Indicizza la libreria")));
+      h("p", {}, ctx.status?.online ? "La libreria è vuota: avvia l'indicizzazione per leggere le foto dal disco. Gli originali non vengono mai modificati." : "Collega l'hard disk con le foto, o scegli la cartella in cui stanno, poi avvia l'indicizzazione."),
+      h("div", { class: "row" }, h("button", { class: "btn primary", disabled: !ctx.status?.online, onclick: () => ctx.startIndex() }, "Indicizza la libreria"),
+        h("a", { class: "btn", href: "#/impostazioni" }, "Scegli la cartella"))));
   }
   ctx.page({ title: null, header: head, items: where(inTimeline), empty: "", focus, dayLinks: false });  // è già la timeline
 }
@@ -828,7 +829,7 @@ export async function importa(ctx) {
 }
 
 function excludeBox(ctx, cfg) {
-  const area = h("textarea", { class: "input area", rows: "3", placeholder: "Una cartella per riga, es. Screenshots 2020-2022", "aria-label": "Cartelle escluse" });
+  const area = h("textarea", { class: "input area", rows: "3", placeholder: "Una cartella per riga, es. Screenshot", "aria-label": "Cartelle escluse" });
   area.value = (cfg.config.exclude_dirs || []).join("\n");
   const tops = [...new Set(L.folders.map((f) => f.split("/")[0]))].filter((f) => !/^\d{4}$/.test(f));
   const save = async () => {
@@ -863,7 +864,7 @@ function mapsBox(cfg) {
 }
 
 function outsideBox(ctx, cfg) {
-  const area = h("textarea", { class: "input area", rows: "2", placeholder: "Una cartella per riga, es. Grandi Apparizioni", "aria-label": "Cartelle fuori dalla home" });
+  const area = h("textarea", { class: "input area", rows: "2", placeholder: "Una cartella per riga, es. Scansioni", "aria-label": "Cartelle fuori dalla home" });
   area.value = (cfg.config.timeline_exclude || []).join("\n");
   const save = async () => {
     try {

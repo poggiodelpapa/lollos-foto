@@ -1,4 +1,4 @@
-"""Quartieri delle foto dai confini veri di OpenStreetMap ("Roma – Quartiere Trieste", "Praga – Josefov").
+"""Quartieri delle foto dai confini veri di OpenStreetMap ("Roma – Rione Trastevere", "Praga – Josefov").
 
 Per ogni città con abbastanza foto si chiede a OpenStreetMap (Nominatim + Overpass) l'elenco dei
 quartieri con i loro confini: viaggia solo il nome della città e del paese, mai le coordinate delle
@@ -91,7 +91,7 @@ def _rings(el: dict) -> list[list[tuple[float, float]]]:
 
 
 def _label(tags: dict) -> str:
-    """'Quartiere XVII Trieste' -> 'Quartiere Trieste'; 'Rione I Monti' -> 'Rione Monti'; altrimenti il nome."""
+    """'Rione XIII Trastevere' -> 'Rione Trastevere'; 'Rione I Monti' -> 'Rione Monti'; altrimenti il nome."""
     name = tags.get("name:it") or tags["name"]
     prefix = tags.get("name:prefix", "")
     off = tags.get("official_name", "")

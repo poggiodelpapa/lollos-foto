@@ -265,7 +265,7 @@ def assets_in_district(name: str, lat: float, lon: float, max_km: float = 4.0) -
     """Foto assegnate al quartiere con questo nome (quello vicino a lat/lon, non un omonimo altrove)."""
     rows = db.connect().execute(
         f"SELECT id, lat, lon FROM assets WHERE {db.VISIBLE} AND stack_primary=1 AND (district=? OR district LIKE ?)",
-        (name, f"% {name}")).fetchall()   # "Trieste" e "Quartiere Trieste"
+        (name, f"% {name}")).fetchall()   # "Trastevere" e "Rione Trastevere"
     return [r["id"] for r in rows if _km(lat, lon, r["lat"], r["lon"]) <= max_km]
 
 

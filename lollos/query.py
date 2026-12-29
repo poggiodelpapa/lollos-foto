@@ -177,7 +177,7 @@ def _online_places(text: str, filters: list[dict], allowed: set[int] | None, ski
         for part in parts:
             words = norm(part).split()
             if all(any(w2.startswith(w) for w2 in words) for w in want):
-                return re.sub(r"\s*\([^)]*\)", "", part).strip()  # "Malatesta (MC)" -> "Malatesta"
+                return re.sub(r"\s*\([^)]*\)", "", part).strip()  # "San Donato (MI)" -> "San Donato"
         return None
 
     def collect(query: str) -> list[dict]:
@@ -207,7 +207,7 @@ def _online_places(text: str, filters: list[dict], allowed: set[int] | None, ski
 
     out = collect(f"{text} {city}".strip())
     if not out and distinctive and " ".join(distinctive) != norm(text):
-        # "piazza malatesta" non trova la "Piazza Roberto Malatesta": riprovo con le sole parole distintive
+        # "piazza garibaldi" non trova la "Piazza Giuseppe Garibaldi": riprovo con le sole parole distintive
         out = collect(f"{' '.join(distinctive)} {city}".strip())
     for o in out:
         o["city"], o["district"] = _main_place(o["ids"])
@@ -290,7 +290,7 @@ def run(q: str, content_only: bool = False) -> dict:
                 if near:
                     c, d = _main_place(near)
                     if p["kind"] == "quartiere" and not (d or "").endswith(p["label"]):
-                        d = p["label"]   # il quartiere cercato è lui ("Roma – Quartiere Trieste")
+                        d = p["label"]   # il quartiere cercato è lui ("Roma – Rione Trastevere")
                     tabs.append({"key": f"poi{p['id']}", "label": p["label"], "kind": p["kind"], "poi": p["id"],
                                  "city": c, "district": d,
                                  "ids": _by_date(near), "grouped": True, "lat": p["lat"], "lon": p["lon"]})
@@ -302,13 +302,13 @@ def run(q: str, content_only: bool = False) -> dict:
         # testo scritto nelle foto (cartelli, targhe, biglietti, schermate)
         text_tab = None
         if not content_only:
-            # un nome proprio cercato da solo ("Fossoli") vale anche come scritta; "roma 2024" no
+            # un nome proprio cercato da solo ("Rivoli") vale anche come scritta; "roma 2024" no
             words = parsed["content"] or (parsed.get("named") if len(filters) == 1 else [])
             found, fuzzy = ocr.find(words, allowed if parsed["content"] else None) if words else ([], [])
             if found:
                 text_tab = {"key": "text", "label": "Testo nelle foto", "ids": found, "grouped": True, "fuzzy": fuzzy}
         cids, conf = _content(text, allowed) if text and not only_filters else ([], 0.0)
-        # nomi che l'app non conosce ("Malatesta", "via del Pigneto"): li chiedo al servizio di mappe
+        # nomi che l'app non conosce ("Garibaldi", "via Toledo"): li chiedo al servizio di mappe
         online: list[dict] = []
         if (not content_only and not thing and parsed["distinctive"] and not any(t.get("poi") for t in tabs)
                 and config.load().get("maps_online", True)):

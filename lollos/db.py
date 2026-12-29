@@ -117,7 +117,7 @@ def init() -> None:
     pcols = {r["name"] for r in con.execute("PRAGMA table_info(people)")}
     if "cover_manual" not in pcols:  # 1 = copertina scelta a mano
         con.execute("ALTER TABLE people ADD COLUMN cover_manual INTEGER NOT NULL DEFAULT 0")
-    if "district" not in cols:  # quartiere / zona dentro la città (es. Roma -> Trieste)
+    if "district" not in cols:  # quartiere / zona dentro la città (es. Roma -> Monti)
         con.execute("ALTER TABLE assets ADD COLUMN district TEXT")
     _fix_face_boxes(con)
     con.commit()

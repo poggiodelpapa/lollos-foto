@@ -50,14 +50,14 @@ MEDIA_EXT = IMAGE_EXT | RAW_EXT | VIDEO_EXT
 IMPORT_TMP_DIRNAME = ".import-lollos"
 
 DEFAULTS = {
-    "library_root": "/Volumes/Lollo/Foto",
+    "library_root": "/Volumes/Foto",   # si cambia da Impostazioni
     "port": 8377,
     "face_min_score": 0.65,
     "face_min_size": 0.035,   # lato minimo del volto, in frazione del lato lungo della foto
     "face_similarity": 0.52,  # soglia coseno per considerare due volti la stessa persona
     "face_min_cluster": 4,
     "exclude_dirs": [],       # cartelle (relative alla libreria) da non indicizzare
-    "timeline_exclude": ["Grandi Apparizioni"],  # indicizzate, ma fuori dalla home: si vedono da Cartelle
+    "timeline_exclude": [],   # cartelle indicizzate ma fuori dalla home: si vedono da Cartelle
     "maps_online": True,      # chiede i nomi di luogo sconosciuti a un servizio di mappe (solo il testo cercato)
 }
 

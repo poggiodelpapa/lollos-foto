@@ -271,7 +271,7 @@ export class Grid {
 
 const seen = new Set(); // miniature già caricate in questa sessione
 
-// Luogo di un gruppo di foto: le città più presenti; per la prima anche il quartiere più presente ("Roma – Quartiere Trieste")
+// Luogo di un gruppo di foto: le città più presenti; per la prima anche il quartiere più presente ("Roma – Rione Trastevere")
 export function topPlaces(idx, max = 2) {
   const places = new Map();
   for (const i of idx) {
