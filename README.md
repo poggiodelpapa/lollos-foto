@@ -1,115 +1,125 @@
-<h1 align="center">
-  <img src="docs/img/banner.webp" width="100%" alt="Lollos Foto: tutte le tue foto, sul tuo disco e sul tuo Mac">
-</h1>
+<p><img src="docs/img/banner.webp" width="100%" alt="Lollos Foto: your photos, on your drive and your Mac"></p>
 
-<p align="center">
-  <img src="https://img.shields.io/badge/macOS-12.3%2B-4b5fe0?style=flat-square&logo=apple&logoColor=white" alt="macOS 12.3 o successivo">
+<p>
+  <img src="https://img.shields.io/badge/macOS-12.3%2B-4b5fe0?style=flat-square&logo=apple&logoColor=white" alt="macOS 12.3 or later">
   <img src="https://img.shields.io/badge/Python-3.14-4b5fe0?style=flat-square&logo=python&logoColor=white" alt="Python 3.14">
-  <img src="https://img.shields.io/badge/interfaccia-JavaScript%20puro-4b5fe0?style=flat-square" alt="Interfaccia in JavaScript puro">
-  <img src="https://img.shields.io/badge/originali-sola%20lettura-1f9d55?style=flat-square" alt="Originali in sola lettura">
+  <img src="https://img.shields.io/badge/frontend-vanilla%20JS-4b5fe0?style=flat-square" alt="Frontend in vanilla JavaScript">
+  <img src="https://img.shields.io/badge/licence-MIT-4b5fe0?style=flat-square" alt="MIT licence">
 </p>
 
-<p align="center">
-  Libreria fotografica in stile Google Photos per le foto sull'hard disk esterno.<br>
-  Ricerca, volti, luoghi e testo vengono analizzati sul Mac: nessun account, nessun upload.
-</p>
+**English** · [Italiano](README.it.md)
 
-<p align="center">
-  <a href="#avvio"><b>Avvio</b></a> &nbsp;·&nbsp;
-  <a href="#cosa-sa-fare"><b>Cosa sa fare</b></a> &nbsp;·&nbsp;
-  <a href="#come-funziona"><b>Come funziona</b></a> &nbsp;·&nbsp;
-  <a href="docs/GUIDA.md"><b>Guida completa</b></a>
-</p>
+A photo library for macOS in the style of Google Photos, for pictures that live on an external hard drive. Search, faces, places and
+text recognition all run on the Mac: no account, no upload.
 
+I use it on my own library of about 18,000 photos and videos. The app is in English and Italian, and follows the language of the Mac.
+
+**[What it does](#what-it-does)** · **[But why?](#but-why)** · **[How it works](#how-it-works)** · **[Design decisions](#design-decisions)** · **[Run it](#run-it)** · **[Full guide](docs/GUIDE.md)**
+
+<p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/timeline-scuro.webp">
-  <img src="docs/img/timeline-chiaro.webp" width="100%" alt="La timeline: foto divise per giorno, con città e quartiere">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/timeline-dark.webp">
+  <img src="docs/img/timeline-light.webp" width="100%" alt="The timeline: photos grouped by day, with city and neighbourhood">
 </picture>
+</p>
 
-## Cosa sa fare
+## What it does
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <a href="docs/GUIDA.md#ricerca"><img src="docs/img/ricerca.webp" alt="Ricerca di «montagne settembre 2026»"></a>
-      <h3>Capisce quello che cerchi</h3>
-      Luoghi, date, persone, oggetti e scritte, anche insieme: «pizza roma 2025», «tramonto al mare», «ferragosto 2022».<br>
-      <a href="docs/GUIDA.md#ricerca">Come cercare →</a>
-    </td>
-    <td width="50%" valign="top">
-      <a href="docs/GUIDA.md#luoghi-e-mappa"><img src="docs/img/mappa.webp" alt="Mappa dell'Europa con le foto raggruppate"></a>
-      <h3>Sa dove eri</h3>
-      Città e quartiere di ogni foto, mappa con segnaposto e heatmap, foto scattate lì vicino.<br>
-      <a href="docs/GUIDA.md#luoghi-e-mappa">Luoghi e mappa →</a>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <a href="docs/GUIDA.md#visualizzatore"><img src="docs/img/video.webp" alt="Un video aperto, con i comandi di Lollos"></a>
-      <h3>Apre tutto</h3>
-      Foto, RAW, video, Motion Photo e panorami da esplorare, con zoom e presentazione a schermo intero.<br>
-      <a href="docs/GUIDA.md#visualizzatore">Visualizzatore e tasti →</a>
-    </td>
-    <td width="50%" valign="top">
-      <a href="docs/GUIDA.md#pannello-informazioni"><img src="docs/img/foto.webp" alt="Una foto con il pannello delle informazioni"></a>
-      <h3>Racconta ogni foto</h3>
-      Data, posto, persone, categorie e testo letto nell'immagine, in un pannello accanto alla foto.<br>
-      <a href="docs/GUIDA.md#pannello-informazioni">Pannello informazioni →</a>
-    </td>
-  </tr>
-</table>
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/search-map-dark.webp">
+  <img src="docs/img/search-map-light.webp" width="100%" alt="Left: a search for mountains in September 2026. Right: photos grouped on a map of Europe">
+</picture>
+</p>
 
-| E anche | In breve |
-| --- | --- |
-| **[Persone](docs/GUIDA.md#persone)** | volti raggruppati da soli; dai i nomi, unisci i gruppi, aggiungi chi manca |
-| **[Cose](docs/GUIDA.md#cose)** | circa 140 categorie riconosciute: selfie, gatti, treni, documenti… |
-| **[Pile e duplicati](docs/GUIDA.md#pile-e-duplicati)** | RAW e JPG in un solo elemento; copie e scatti quasi uguali segnalati |
-| **[Condividere](docs/GUIDA.md#condividere)** | zip degli originali e link di SwissTransfer, senza uscire dall'app |
-| **[Importare](docs/GUIDA.md#importare)** | da un telefono Android o da una cartella, solo le foto che mancano |
-| **[Editor](docs/GUIDA.md#editor)** | ritaglio, rotazione e colori, sempre su una copia |
+- **Search in plain words.** Places, dates, people, objects and text in the picture, also combined: *pizza rome 2025*, *sunset by the sea*,
+  *from 3 to 10 august*. It shows what it understood, so you can correct it.
+- **Places.** City and neighbourhood for every photo, a map with clusters and a heatmap, and the photos taken nearby.
 
-<sub>Le schermate mostrano una libreria dimostrativa: i paesaggi sono disegnati al computer.</sub>
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/video-info-dark.webp">
+  <img src="docs/img/video-info-light.webp" width="100%" alt="Left: a video playing. Right: a photo with its information panel">
+</picture>
+</p>
 
-## Avvio
+- **One viewer for everything.** Photos, RAW files, videos, Motion Photos, and panoramas you can look around in.
+- **What is in a photo.** Date, place, people, categories and the text read from the image, next to the picture.
+- **People.** Faces are grouped automatically. You name them, merge groups, and draw a box around anyone it missed.
+- **Tidying up.** RAW and JPG shown as one item, duplicates pointed out but never deleted, about 140 automatic categories.
+- **In and out.** Import from an Android phone or a folder, copying only what is missing. Share the originals as a zip with a link.
 
-```bash
-brew install python@3.14 exiftool ffmpeg   # una volta sola
-./avvia.command                            # prepara tutto e apre il browser (Ctrl+C chiude)
-./app/crea-app.sh                          # poi: crea Lollos Foto.app
-```
+<sub>The screenshots show a demo library: the landscapes are computer-drawn, not real photos.</sub>
 
-Poi basta aprire **Lollos Foto** da Spotlight. Al primo avvio si scaricano i modelli (1,7 GB) e macOS chiede l'accesso alla
-cartella Documenti e al disco esterno. [Avvio, permessi e problemi →](docs/GUIDA.md#avvio-e-chiusura)
+## But why?
 
-## Come funziona
+The photos that tell the story of my life are on a hard drive I can carry with me. I wanted a tool just as portable: open it when I feel
+like it, find the picture I have in mind, put things in order, close it.
+
+There are good tools for this, from self-hosted servers like [Immich](https://immich.app) to photo managers for the Mac. But a server is
+made to stay on, with its storage always attached. And I never found the rest in one place: a search that takes place, date and subject in
+one sentence, imports from my phone with every copy verified, and a library that is still useful when the drive is in a drawer.
+
+My memories fit in a pocket. The tool to find them should too, so I built my own.
+
+## How it works
 
 ```mermaid
 flowchart LR
-    T["Telefono<br>o scheda SD"] -->|"import"| D[("Hard disk<br>foto e video originali")]
-    D -->|"sola lettura"| A["Analisi sul Mac<br>date · luoghi · volti<br>testo · contenuto"]
-    A --> C[("cache<br>database, miniature,<br>modelli")]
-    C --> U["Lollos Foto<br>timeline · ricerca<br>mappa · persone"]
-    D -.->|"originali e video,<br>se il disco è collegato"| U
+    P["Phone or<br>SD card"] -->|"import"| D[("External drive<br>original files")]
+    D -->|"read only"| A["Analysis on the Mac<br>dates · places · faces<br>text · content"]
+    A --> C[("Local cache<br>database, thumbnails,<br>models")]
+    C --> U["Lollos Foto<br>timeline · search<br>map · people"]
+    D -.->|"originals and videos,<br>when connected"| U
 ```
 
-- **Gli originali non si toccano.** Lollos li legge soltanto. L'unica cosa che scrive sul disco sono i file nuovi, quando importi.
-- **Funziona anche senza disco.** Con le miniature sul Mac puoi sfogliare e cercare; per originali e video serve collegarlo.
-- **Ad app chiusa non gira nulla.** Il server parte con l'app, risponde solo a questo Mac e si ferma con "Esci".
-- **In rete va il minimo.** Riquadri della mappa, nomi di luoghi e città, download dei modelli:
-  [l'elenco completo è qui](docs/GUIDA.md#cosa-esce-dal-mac).
+- **Backend:** Python, FastAPI and SQLite, with full-text search for the text found in photos. It answers only to `127.0.0.1`.
+- **Models:** SigLIP2 for search, SCRFD and ArcFace for faces, all through ONNX Runtime; Apple's Vision framework for text.
+- **Frontend:** plain JavaScript modules, no framework and no build step. The panorama viewer is written directly in WebGL.
+- **App:** a small Objective-C shell around WebKit that starts and stops the server.
 
-## Guida
+## Design decisions
 
-Tutti i dettagli sono in **[docs/GUIDA.md](docs/GUIDA.md)**:
+**The originals are never touched.** The app only reads them: albums, names and hidden photos live in its own database. The one thing it
+writes to the drive is new files during an import. Each one goes through a staging folder and enters the library only if its size and
+MD5 match the source; for a phone, the phone itself computes the checksum.
 
-| Usarla | Capirla | Metterci mano |
-| --- | --- | --- |
-| [Avvio e chiusura](docs/GUIDA.md#avvio-e-chiusura) | [Dove stanno i dati](docs/GUIDA.md#dove-stanno-i-dati) | [Requisiti](docs/GUIDA.md#requisiti) |
-| [Sfogliare](docs/GUIDA.md#sfogliare) | [Aggiornare la libreria](docs/GUIDA.md#aggiornare-la-libreria) | [Modelli e prestazioni](docs/GUIDA.md#modelli-e-prestazioni) |
-| [Tasti](docs/GUIDA.md#tasti) | [Cosa esce dal Mac](docs/GUIDA.md#cosa-esce-dal-mac) | [Struttura del codice](docs/GUIDA.md#struttura-del-codice) |
-| [Ricerca](docs/GUIDA.md#ricerca) | [Cosa non fa](docs/GUIDA.md#cosa-non-fa-per-scelta) | [Comandi e prove](docs/GUIDA.md#comandi-e-prove) |
+**It is still useful with the drive unplugged.** Thumbnails, faces and search vectors stay on the Mac, so browsing and searching keep
+working. A missing drive is never mistaken for deleted photos.
 
----
+**A query is understood before it reaches the model.** In *pizza rome 2025*, "rome" becomes a place and "2025" a date filter; only "pizza"
+is searched by content, among the photos that pass the filters. Results go from the most certain kind of match to the least: category,
+place, text, visual similarity.
 
-<sub>Luoghi: <a href="https://www.geonames.org">GeoNames</a> (CC BY 4.0) · Mappa: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> ·
-Il modello dei volti (buffalo_l) ha una licenza per uso non commerciale.</sub>
+**The GPU only when it pays off.** On an M2 with 8 GB, CoreML takes image analysis from 117 to 29 ms per photo, but needs about three
+minutes to prepare, so it is used only above 3,000 photos. Face recognition goes from 55 to 9 ms per face and is ready in about a second,
+so there it is the default. The results are identical.
+
+**The app and its server share one life.** The shell keeps a pipe open to the server. If the app quits or crashes, the pipe closes and the
+server stops by itself, so nothing is left running in the background.
+
+**Two languages, all the way down.** Not only the buttons: dates in a search (*last summer*, *estate scorsa*), categories and place names
+change too. Searching for *Rome* or *Roma* finds the same photos in both, and a test fails if a sentence is missing its translation.
+
+**Little goes online, and it is listed.** Map tiles, place names and the first download of the models. The guide has a table of
+[what leaves the Mac, when and to whom](docs/GUIDE.md#what-leaves-the-mac).
+
+## Run it
+
+You need a Mac with [Homebrew](https://brew.sh).
+
+```bash
+brew install python@3.14 exiftool ffmpeg
+./avvia.command         # sets everything up, then opens the browser
+./app/crea-app.sh       # optional: builds the Mac app
+```
+
+The first run downloads the models (1.7 GB). When it has finished, open **Settings**, choose the folder with your photos and press
+**Update the library**. Importing from a phone over USB also needs `brew install android-platform-tools`.
+
+The code comments are in Italian. The tests run with `.venv/bin/python -m unittest discover tests`.
+
+## Licence
+
+[MIT](LICENSE) for the code of this project. The logo is not included. The face models are for **non-commercial use only**, and are
+downloaded separately. Leaflet, GeoNames, OpenStreetMap and the other components are listed in [THIRD_PARTY.md](THIRD_PARTY.md).

@@ -1,12 +1,14 @@
 # Guida a Lollos Foto
 
-Tutti i dettagli su come si usa e come funziona. Per una panoramica veloce c'è il [README](../README.md).
+Tutti i dettagli su come si usa e come funziona. Per una panoramica veloce c'è il [README](../README.it.md).
+
+[English version](GUIDE.md)
 
 ## Indice
 
 **Usarla**
 
-- [Avvio e chiusura](#avvio-e-chiusura): [l'app](#lapp) · [nel browser](#nel-browser) · [permessi di macOS](#permessi-di-macos) · [ricreare l'app](#ricreare-lapp)
+- [Avvio e chiusura](#avvio-e-chiusura): [l'app](#lapp) · [nel browser](#nel-browser) · [permessi di macOS](#permessi-di-macos) · [ricreare l'app](#ricreare-lapp) · [lingua](#lingua)
 - [Sfogliare](#sfogliare): [timeline e griglia](#timeline-e-griglia) · [data delle foto](#data-delle-foto) · [pile e duplicati](#pile-e-duplicati)
 - [Visualizzatore](#visualizzatore): [tasti](#tasti) · [pannello informazioni](#pannello-informazioni) · [video](#video) · [Motion Photo](#motion-photo) · [panorami](#panorami) · [editor](#editor)
 - [Ricerca](#ricerca): [date](#date-nella-ricerca) · [luoghi](#luoghi-nella-ricerca) · [testo nelle foto](#testo-nelle-foto) · [cose](#cose)
@@ -58,6 +60,12 @@ volta anche dopo ogni `app/crea-app.sh`, perché per macOS l'app ricreata è un'
 
 L'app è solo un guscio: il programma resta nella cartella del progetto. Se la sposti, cambi il logo o modifichi `app/avviatore.m`,
 rilancia `./app/crea-app.sh`. Se l'app non parte, i messaggi sono in `cache/app.log`.
+
+### Lingua
+
+Italiano o inglese: la prima delle due nell'elenco delle lingue del Mac, l'inglese se non c'è nessuna delle due. Si può scegliere a mano in
+Impostazioni → Lingua. Cambiano l'interfaccia, i nomi dei luoghi, le categorie e le parole che la ricerca capisce. I nomi dei quartieri si
+aggiornano al successivo "Aggiorna la libreria", i menu dell'app per Mac quando la riapri.
 
 <sub>[↑ Indice](#indice)</sub>
 
@@ -156,20 +164,20 @@ Capisce la richiesta, anche combinata ("pizza roma 2025"), e mostra in alto quel
 | Persone | i nomi che hai dato ai volti |
 | Tipi | "video 2026" |
 | Contenuto | "tramonto al mare" |
-| Testo scritto nella foto | "Fossoli", "Trenitalia" |
+| Testo scritto nella foto | "Rivoli", "Trenitalia" |
 
 Le schede dei risultati sono sempre nello stesso ordine, dal più certo al meno certo: categoria, luogo, testo scritto, somiglianza
 visiva.
 
 ### Date nella ricerca
 
-Vale ogni forma: "27 marzo 2025", "27/3/25", "2025-03-27", "marzo 2024", "estate 2023", "natale", "ferragosto 2022", "pasqua 2025",
+Vale ogni forma: "27 marzo 2025", "27/3/25", "2025-03-27", "marzo 2024", "estate 2023", "estate scorsa", "natale", "ferragosto 2022", "pasqua 2025",
 "dal 3 al 10 agosto 2025", "da marzo a maggio 2024", "anni 2010", "ieri", "mese scorso", "anno scorso". Senza anno valgono per tutti
 gli anni ("27 marzo", "natale").
 
 ### Luoghi nella ricerca
 
-I nomi che l'app non conosce (vie, piazze, fermate, locali: "Malatesta", "via del Pigneto") vengono chiesti a OpenStreetMap,
+Città, regioni e paesi si possono scrivere in tutte e due le lingue ("Roma" e "Rome"). I nomi che l'app non conosce (vie, piazze, fermate, locali: "Garibaldi", "via Toledo") vengono chiesti a OpenStreetMap,
 gratuito e senza chiave. Al servizio viaggia il testo cercato, con i paesi presenti in libreria; il confronto con le foto avviene sul
 Mac. Si può spegnere in Impostazioni.
 
@@ -211,7 +219,7 @@ Città e paesi sono ricavati offline dal GPS delle foto.
 
 ### Quartieri
 
-Ogni foto ha città e quartiere ("Roma – Quartiere Trieste", "Roma – Rione Monti"). I confini si scaricano una volta da OpenStreetMap
+Ogni foto ha città e quartiere ("Roma – Rione Trastevere", "Roma – Rione Monti"). I confini si scaricano una volta da OpenStreetMap
 inviando solo i nomi della città e del paese; l'assegnazione avviene sul Mac. Dove OpenStreetMap non ha confini si usa il quartiere più
 vicino di GeoNames.
 
@@ -226,8 +234,8 @@ spesso tardano. Un riquadro che non arriva viene richiesto di nuovo da solo, e n
 
 ### Indirizzo di una foto
 
-"Mostra indirizzo", nel pannello informazioni, chiede a OpenStreetMap il nome del posto e l'indirizzo ("Porsche Museum, Stoccarda —
-Porscheplatz 5, 70435 Stoccarda"). Invia le coordinate di quella foto, e solo quando premi il pulsante. Il risultato resta salvato.
+"Mostra indirizzo", nel pannello informazioni, chiede a OpenStreetMap il nome del posto e l'indirizzo ("Museo Egizio, Torino —
+Via Accademia delle Scienze 6, 10123 Torino"). Invia le coordinate di quella foto, e solo quando premi il pulsante. Il risultato resta salvato.
 
 <sub>[↑ Indice](#indice)</sub>
 
@@ -243,10 +251,12 @@ Porscheplatz 5, 70435 Stoccarda"). Invia le coordinate di quella foto, e solo qu
 I link restano in Impostazioni → Condivisioni con la scadenza; quelli scaduti stanno sotto "Mostra scaduti". Oltre i 50 GB, il limite
 di SwissTransfer per invio, Lollos avvisa prima e crea solo lo zip.
 
-La finestra è il sito vero di SwissTransfer con sopra lo stile di Lollos: colori, caratteri, niente sfondi e pubblicità del servizio
-Pro. Controlli anti-bot, codice via email e condizioni d'uso restano quelli del sito: le condizioni vanno accettate la prima volta,
-poi restano salvate sul Mac (`cache/swisstransfer`). Se il sito cambia aspetto si perde solo il ritocco grafico
-(`lollos/swiss/theme.css`); per controllarlo c'è una [prova automatica](#comandi-e-prove).
+La finestra è il sito vero di SwissTransfer, senza modifiche all'aspetto. Controlli anti-bot, codice via email e condizioni d'uso restano
+quelli del sito: le condizioni vanno accettate la prima volta, poi restano salvate sul Mac (`cache/swisstransfer`). Per controllare che
+la finestra vada ancora d'accordo con il sito c'è una [prova automatica](#comandi-e-prove).
+
+Chi vuole può aggiungere un ritocco suo, come con un'estensione del browser: i file `theme.css` e `theme.js` in `cache/swiss`, se ci
+sono, si caricano sopra la pagina.
 
 <sub>[↑ Indice](#indice)</sub>
 
@@ -274,7 +284,7 @@ Le regole:
 
 | Cosa | Dove |
 | --- | --- |
-| Foto e video originali | sull'hard disk, in `/Volumes/Lollo/Foto` (si cambia da Impostazioni) |
+| Foto e video originali | sull'hard disk, nella cartella scelta in Impostazioni |
 | Database, miniature, volti, modelli | sul Mac, nella cartella `cache` del progetto (fuori da git) |
 
 **Gli originali vengono solo letti.** L'app non modifica, sposta o cancella mai i file della libreria. "Nascondi" e gli album agiscono
@@ -314,7 +324,7 @@ saltato (la data arriva dal nome o dalla cartella).
 ### Cartelle escluse e fuori dalla home
 
 - **Escluse** (Impostazioni → Cartelle escluse): non vengono indicizzate.
-- **Fuori dalla home** (di serie "Grandi Apparizioni", si cambiano in Impostazioni): indicizzate e visibili da Cartelle e ricerca, ma
+- **Fuori dalla home** (Impostazioni → Cartelle fuori dalla home): indicizzate e visibili da Cartelle e ricerca, ma
   non nella timeline di Foto.
 
 <sub>[↑ Indice](#indice)</sub>
@@ -365,14 +375,14 @@ interrotto o rovinato viene scartato e si riprova all'avvio successivo.
 | Volti | SCRFD + ArcFace (buffalo_l, licenza per uso non commerciale) |
 | Testo nelle foto | il riconoscimento del testo di macOS (Vision) |
 
-Girano tutti in locale. I volti usano CoreML (GPU e Neural Engine del Mac: 2-6 volte più veloci, risultati identici). Il modello di
+Girano tutti in locale. I volti usano CoreML (GPU e Neural Engine del Mac: 2-6 volte più veloci su un M2, risultati identici). Il modello di
 ricerca passa a CoreML solo oltre 3000 foto da analizzare, perché prepararlo richiede circa 3 minuti (misure in `lollos/ml.py`). Se
 CoreML non è disponibile si usa la CPU.
 
 In `lollos/ml.py` la riga `CLIP_MODEL` sceglie il modello di ricerca. La versione grande (ViT-L/16, 3,6 GB) è un po' più precisa, ma su
 un Mac con 8 GB richiede ore per rianalizzare la libreria e 2,3 GB di memoria a ogni ricerca.
 
-Dati dei luoghi: GeoNames (CC BY 4.0). Mappa: © OpenStreetMap.
+Dati dei luoghi: GeoNames (CC BY 4.0). Mappa: © OpenStreetMap. Le licenze sono in [THIRD_PARTY.md](../THIRD_PARTY.md).
 
 <sub>[↑ Indice](#indice)</sub>
 
@@ -382,8 +392,9 @@ Dati dei luoghi: GeoNames (CC BY 4.0). Mappa: © OpenStreetMap.
 | --- | --- |
 | `lollos/` | backend Python (FastAPI + SQLite) |
 | `app/` | finestra di Lollos Foto.app (Objective-C, WebKit) e script che la crea |
-| `web/` | interfaccia in JavaScript puro, nessuna build: core, grid, viewer, player, pano, editor, views, app |
-| `docs/` | questa guida e le immagini del README |
+| `web/` | interfaccia in JavaScript puro, nessuna build: core, grid, viewer, player, pano, editor, views, app, i18n |
+| `tests/` | test su date, categorie e traduzioni |
+| `docs/` | le guide e le immagini dei README |
 
 Dentro `lollos/`:
 
@@ -398,7 +409,7 @@ Dentro `lollos/`:
 | `people.py` | raggruppamento dei volti |
 | `ocr.py` | testo scritto nelle foto (Vision) |
 | `query.py` | interpreta la ricerca |
-| `dates.py` | date scritte nella ricerca |
+| `dates.py` | date scritte nella ricerca, nelle due lingue |
 | `search.py` | indice dei vettori in memoria |
 | `vocab.py`, `tags.py` | dizionario delle categorie, e loro assegnazione alle foto |
 | `geo.py` | dalle coordinate alla città, offline |
@@ -406,8 +417,11 @@ Dentro `lollos/`:
 | `maps.py`, `districts.py` | luoghi e confini dei quartieri da OpenStreetMap |
 | `importer.py` | import da telefono o cartella |
 | `share.py` | zip da condividere, link salvati |
-| `swisswin.py`, `swiss/` | finestra di SwissTransfer (pywebview), con stile, script e ricostruzioni per la prova |
+| `swisswin.py`, `swiss/` | finestra di SwissTransfer (pywebview), con lo script che legge il link e la pagina per la prova |
 | `swissprova.py` | prova automatica di quella finestra |
+| `i18n.py`, `en.py` | lingua dell'app, e testi del server in inglese |
+
+I testi nel codice sono in italiano; quelli inglesi stanno in `lollos/en.py` (server) e `web/js/en.js` (interfaccia).
 
 Il logo è `web/img/logo.png`, lo stesso dell'app; le misure piccole `logo-32/64/180/256/512.png` sono ricavate da lì.
 
@@ -421,13 +435,19 @@ Indicizzare senza aprire l'interfaccia:
 .venv/bin/python -m lollos index
 ```
 
-Controllare che la finestra di SwissTransfer funzioni ancora (circa 15 secondi, non invia nulla):
+Lanciare i test (date nelle due lingue, categorie, nessun testo senza traduzione):
+
+```bash
+.venv/bin/python -m unittest discover tests
+```
+
+Controllare che la finestra di SwissTransfer funzioni ancora (circa 10 secondi, non invia nulla):
 
 ```bash
 .venv/bin/python -m lollos.swisswin --prova
 ```
 
-Apre il sito, controlla modulo e colori, aggiunge uno zip di prova, poi prova barra di caricamento e pagina finale sulle ricostruzioni
-in `lollos/swiss/prove/`. Con `--immagini <cartella>` salva un'immagine per passo.
+Apre il sito, controlla il modulo, aggiunge uno zip di prova, poi prova a leggere il link sulla ricostruzione della pagina finale in
+`lollos/swiss/prove/`. Con `--immagini <cartella>` salva un'immagine per passo.
 
 <sub>[↑ Indice](#indice)</sub>
