@@ -151,6 +151,83 @@ def refresh_covers(all_auto: bool = False) -> None:
     con.commit()
 
 
+def iou(a, b) -> float:
+    """Sovrapposizione tra due riquadri (x1, y1, x2, y2) nella stessa scala."""
+    ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    iy = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = ix * iy
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def _find_in_region(im, box):
+    """Cerca un volto dentro il riquadro disegnato a mano, con una soglia più bassa di quella automatica.
+
+    Restituisce (riquadro in pixel di `im`, punteggio, vettore) oppure None se lì non si vede un volto
+    (di spalle, coperto, troppo piccolo) o se i modelli non sono pronti.
+    """
+    from PIL import Image
+
+    from . import ml
+    if not ml.available():
+        return None
+    x1, y1, x2, y2 = box
+    side = max(x2 - x1, y2 - y1)
+    cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+    w, h = im.size
+    l, t = int(max(0, cx - side)), int(max(0, cy - side))
+    r, b = int(min(w, cx + side)), int(min(h, cy + side))
+    if r - l < 8 or b - t < 8:
+        return None
+    crop = im.crop((l, t, r, b))
+    k = max(1.0, 320 / max(crop.size))  # volti minuscoli: li ingrandisco perché il rilevatore li veda
+    if k > 1:
+        crop = crop.resize((round(crop.width * k), round(crop.height * k)), Image.BICUBIC)
+    try:
+        f = ml.faces()
+        boxes, scores, kpss = f.detect(crop, 0.3)
+        best = None
+        for bb, sc, kp in zip(boxes, scores, kpss):
+            full = (bb[0] / k + l, bb[1] / k + t, bb[2] / k + l, bb[3] / k + t)
+            fcx, fcy = (full[0] + full[2]) / 2, (full[1] + full[3]) / 2
+            if not (x1 <= fcx <= x2 and y1 <= fcy <= y2):  # il volto deve stare nel riquadro disegnato
+                continue
+            if best is None or sc > best[1]:
+                best = (full, float(sc), kp)
+        if best is None:
+            return None
+        return best[0], best[1], f.embed(crop, best[2])
+    except Exception:  # noqa: BLE001  (modello occupato o non caricabile: il volto si aggiunge lo stesso)
+        return None
+
+
+def add_manual(asset_id: int, im, box_norm: tuple[float, float, float, float], person_id: int) -> dict:
+    """Aggiunge a mano un volto (o una persona di spalle) a una foto e lo assegna alla persona.
+
+    Se nel riquadro si trova un volto, si usa il suo riquadro preciso e il suo vettore, così la persona
+    aiuta anche a riconoscere i volti futuri. Altrimenti il volto resta solo come etichetta: vettore nullo,
+    che non somiglia a nessuno e quindi non sposta il raggruppamento.
+    """
+    from . import media
+    w, h = im.size
+    box = (box_norm[0] * w, box_norm[1] * h, box_norm[2] * w, box_norm[3] * h)
+    found = _find_in_region(im, box)
+    if found:
+        box, score, vec = found
+    else:
+        score, vec = 0.0, np.zeros(512, dtype=np.float32)
+    box = tuple(float(v) for v in box)  # numeri Python: quelli di numpy SQLite li salverebbe come byte
+    nb = (max(0.0, box[0] / w), max(0.0, box[1] / h), min(1.0, box[2] / w), min(1.0, box[3] / h))
+    con = db.connect()
+    fid = con.execute(
+        "INSERT INTO faces(asset_id, x1, y1, x2, y2, score, vec, person_id, locked) VALUES(?,?,?,?,?,?,?,?,1)",
+        (asset_id, *nb, score, vec.tobytes(), person_id)).lastrowid
+    media.save_face_crop(im, box, fid)
+    con.commit()
+    refresh_covers()
+    return {"face_id": fid, "person_id": person_id, "detected": found is not None}
+
+
 def merge(target: int, sources: list[int]) -> None:
     con = db.connect()
     for s in sources:

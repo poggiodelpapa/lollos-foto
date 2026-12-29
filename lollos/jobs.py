@@ -295,6 +295,11 @@ def process_media(j: Job) -> dict:
                 con.execute("INSERT OR REPLACE INTO embeddings(asset_id, vec) VALUES(?,?)", (row["id"], vec.tobytes()))
             if want_faces:
                 con.execute("DELETE FROM faces WHERE asset_id=? AND locked=0", (row["id"],))
+                # i volti decisi a mano (aggiunti, spostati o tolti) restano: non li ricreo come doppioni
+                kept = [tuple(r) for r in con.execute(
+                    "SELECT x1, y1, x2, y2 FROM faces WHERE asset_id=? AND locked=1", (row["id"],))]
+                found = [f for f in found if not any(
+                    people.iou((f[0][0] / w, f[0][1] / h, f[0][2] / w, f[0][3] / h), k) > 0.5 for k in kept)]
                 for box, score, fvec in found:
                     fid = con.execute(
                         "INSERT INTO faces(asset_id, x1, y1, x2, y2, score, vec) VALUES(?,?,?,?,?,?,?)",

@@ -41,13 +41,24 @@ const ctx = {
   },
 };
 
+// Ogni pagina riceve un contesto suo, che scrive a schermo solo finché è la pagina aperta. Molte aspettano il
+// server: se intanto si passa altrove, la risposta in ritardo non deve comparire sopra la pagina nuova.
+function pageCtx(token) {
+  const live = () => token === routeToken, aside = h("div");
+  return Object.create(ctx, {
+    view: { get: () => (live() ? view : aside) },
+    grid: { get: () => (live() ? grid : null) },
+    page: { value: (o) => { if (live()) ctx.page(o); } },
+  });
+}
+
 // ---------------------------------------------------------------- router
 async function route(keepScroll = false, quiet = false) {
+  cleanup?.(); cleanup = null; // prima di cambiare token: la pagina che si chiude vede ancora la vista vera
   const token = ++routeToken;
   const scroll = keepScroll ? view.scrollTop : 0;
   const [name = "foto", ...args] = location.hash.replace(/^#\/?/, "").split("/");
   const page = name || "foto";
-  cleanup?.(); cleanup = null;
   grid?.destroy(); grid = null;
   pageOpts = null;
   if (!keepScroll) selection.clear();
@@ -60,7 +71,7 @@ async function route(keepScroll = false, quiet = false) {
   // pagine che aspettano il server: dopo un attimo compare la barra di caricamento in alto
   const busy = setTimeout(() => token === routeToken && $("#content").classList.add("busy"), 180);
   try {
-    const c = await fn(ctx, ...args);
+    const c = await fn(pageCtx(token), ...args);
     clearTimeout(busy);
     if (token === routeToken) $("#content").classList.remove("busy");
     if (token !== routeToken) { typeof c === "function" && c(); return; }
@@ -101,6 +112,18 @@ $("#search-form").addEventListener("submit", (e) => {
   location.hash = q ? `#/cerca/${encodeURIComponent(q)}` : "#/foto";
   $("#search-input").blur();
 });
+// Nell'app macOS suona l'avviso di "comando non valido" per ogni tasto che la pagina non dichiara gestito, anche se
+// l'ha usato. Lo dichiaro qui per tutti (visualizzatore, dialoghi, mappa…). Restano al sistema: campi e video, le
+// scorciatoie, i tasti che scorrono la pagina o premono un pulsante, ed Esc a schermo intero (serve per uscirne).
+window.addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input, textarea, select, video, [contenteditable]")) return;
+  if (e.key === "Escape" ? !document.fullscreenElement : e.key === "ArrowLeft" || e.key === "ArrowRight" || (e.key.length === 1 && e.key !== " ")) e.preventDefault();
+  // frecce su/giù, Pagina su/giù, Inizio, Fine: se la tastiera non è su niente, scorrono la pagina; a foto aperta non servono
+  if (document.activeElement !== document.body || $("#dialog-root").children.length) return;
+  if (!viewerOpen()) view.focus({ preventScroll: true });
+  else if (/^(Arrow|Page|Home|End)/.test(e.key)) e.preventDefault();
+}, true);
+
 document.addEventListener("keydown", (e) => {
   if (viewerOpen() || e.target.matches?.("input, textarea, select")) return;
   if (e.key === "/") { e.preventDefault(); $("#search-input").focus(); }

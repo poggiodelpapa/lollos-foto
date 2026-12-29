@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import re
 import shutil
 import subprocess
 import threading
@@ -337,6 +338,19 @@ def original(asset_id: int, download: int = 0):
         mt = "video/mp4"  # i browser riproducono i .mov H.264/HEVC se dichiarati così
     return FileResponse(p, media_type=mt, filename=r["name"] if download else None,
                         content_disposition_type="attachment" if download else "inline")
+
+
+@app.get("/api/pano/{asset_id}")
+def pano(asset_id: int):
+    """Quanta parte della sfera copre la foto, dai dati GPano scritti nel file; null se non ci sono."""
+    with open(_original_path(_asset(asset_id)), "rb") as f:
+        head = f.read(512 * 1024)  # l'XMP sta all'inizio del file
+    tags = dict(re.findall(rb'GPano:(\w+)(?:="|>)\s*([\d.]+)', head))
+    names = {"full_w": b"FullPanoWidthPixels", "full_h": b"FullPanoHeightPixels", "crop_w": b"CroppedAreaImageWidthPixels",
+             "crop_h": b"CroppedAreaImageHeightPixels", "left": b"CroppedAreaLeftPixels", "top": b"CroppedAreaTopPixels"}
+    if any(v not in tags for v in names.values()):
+        return None
+    return {k: float(tags[v]) for k, v in names.items()}
 
 
 _transcode_lock = threading.Lock()
@@ -687,6 +701,44 @@ def person_update(pid: int, body: dict = Body(...)):
         con.execute("UPDATE people SET cover_face_id=?, cover_manual=1 WHERE id=?", (fid, pid))
     con.commit()
     return {"ok": True}
+
+
+@app.post("/api/asset/{asset_id}/faces")
+def face_add(asset_id: int, body: dict = Body(...)):
+    """Aggiunge a mano una persona a una foto: riquadro normalizzato (0..1) e persona esistente o nuova."""
+    from PIL import Image
+    r = _asset(asset_id)
+    if r["kind"] == "video":
+        raise HTTPException(400, "Le persone si aggiungono solo alle foto")
+    try:
+        x1, y1, x2, y2 = (min(1.0, max(0.0, float(body[k]))) for k in ("x1", "y1", "x2", "y2"))
+    except (KeyError, TypeError, ValueError) as e:
+        raise HTTPException(400, "Riquadro non valido") from e
+    x1, x2, y1, y2 = min(x1, x2), max(x1, x2), min(y1, y2), max(y1, y2)
+    if x2 - x1 < 0.005 or y2 - y1 < 0.005:
+        raise HTTPException(400, "Riquadro troppo piccolo")
+    # l'immagine su cui hai disegnato: l'anteprima grande (anche a disco scollegato, se già creata),
+    # altrimenti la creo dall'originale; senza disco e senza anteprima ripiego sulla miniatura
+    src = config.shard(config.PREVIEW_DIR, asset_id, "jpg")
+    if not src.exists():
+        try:
+            media.ensure_preview(_original_path(r), r["kind"], asset_id, r["duration"])
+        except HTTPException:
+            src = config.shard(config.THUMB_DIR, asset_id, "webp")
+    if not src.exists():
+        raise HTTPException(503, "Foto non disponibile: collega l'hard disk")
+    with Image.open(src) as im:
+        im = im.convert("RGB")
+    con = db.connect()
+    name = (body.get("new_name") or "").strip()
+    if name:  # un nome già usato è la stessa persona
+        twin = con.execute("SELECT id FROM people WHERE name=? COLLATE NOCASE", (name,)).fetchone()
+        pid = twin["id"] if twin else con.execute("INSERT INTO people(name) VALUES(?)", (name,)).lastrowid
+    else:
+        pid = int(body.get("person_id") or 0)
+        if not con.execute("SELECT 1 FROM people WHERE id=?", (pid,)).fetchone():
+            raise HTTPException(400, "Persona non trovata")
+    return {"ok": True, **people.add_manual(asset_id, im, (x1, y1, x2, y2), pid)}
 
 
 @app.post("/api/faces/{face_id}")

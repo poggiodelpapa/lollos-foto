@@ -1,6 +1,7 @@
 // Visualizzatore a schermo intero: zoom, video, Motion Photo, presentazione, pannello info.
 import { L, $, $$, h, api, fmt, icon, toast, dialog, esc, subtypeIs, dayHash as dayHashOf } from "./core.js";
 import { openEditor } from "./editor.js";
+import { geometry, openPano } from "./pano.js";
 
 const root = $("#viewer");
 let S = null; // stato corrente
@@ -29,6 +30,7 @@ export function closeViewer(viaHistory = false, fly = true) {
   if (!S) return;
   stopSlideshow();
   closePano();
+  endFaceDraw();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   const cb = S.onChange;
   cb?.(); // prima aggiorno la griglia (es. il cuore dei preferiti), così la miniatura di arrivo è quella definitiva
@@ -145,7 +147,7 @@ function build() {
         <span class="v-count"></span>
         <div class="v-versions" role="group" aria-label="Versioni dello stesso scatto" hidden></div>
         <span class="v-spacer"></span>
-        <button class="v-btn wide" data-a="pano" title="Esplora la foto a 360°" hidden>360°</button>
+        <button class="v-btn wide" data-a="pano" title="Guardati intorno: trascina, rotella per lo zoom (P)" hidden>${icon("pano", 18)} Panorama</button>
         <button class="v-btn wide" data-a="motion" title="Riproduci Motion Photo" hidden>${icon("play", 16)} Motion</button>
         <button class="v-btn" data-a="slide" title="Presentazione (Spazio)">${icon("play", 20)}</button>
         <button class="v-btn" data-a="edit" title="Modifica (salva una copia)">${icon("settings", 20)}</button>
@@ -317,7 +319,9 @@ function build() {
 document.addEventListener("keydown", (e) => {
   if (!S || e.target.matches?.("input, textarea, select") || $("#dialog-root").children.length) return;
   const k = e.key;
-  if (S.pano && k !== "Escape") return; // nella vista a 360° le frecce muovono la visuale
+  if (S.draw && k === "Escape") { endFaceDraw(); e.stopPropagation(); return; }
+  if ((k === "p" || k === "P") && !e.metaKey && !e.ctrlKey && isPano(cur())) { togglePano(); e.stopPropagation(); return; }
+  if (S.pano) { if (k === "Escape") { closePano(); e.stopPropagation(); } return; } // le frecce muovono la visuale
   if (k === "Escape") closeViewer();
   else if (k === "ArrowLeft") { step(-1); wake(); }
   else if (k === "ArrowRight") { step(1); wake(); }
@@ -338,6 +342,7 @@ function cur() { return S.items[S.pos]; }
 
 function show(pos) {
   closePano();
+  endFaceDraw();
   S.pos = pos; S.scale = 1; S.tx = S.ty = 0; S.override = null; S.detail = null; S.full = false;
   stopGlide();
   root.classList.remove("zoomed");
@@ -352,7 +357,7 @@ function show(pos) {
   $('[data-a="fav"]', root).innerHTML = icon("heart", 20, !!L.f[i]);
   $('[data-a="motion"]', root).hidden = !L.m[i];
   $('[data-a="edit"]', root).hidden = L.k[i] === 1;
-  $('[data-a="pano"]', root).hidden = !subtypeIs(i, "pano360") || !window.pannellum;
+  $('[data-a="pano"]', root).hidden = !isPano(i);
   $(".v-note", root).hidden = true;
   $(".v-versions", root).hidden = true;
   renderMedia(id, L.k[i] === 1, L.th[i]);
@@ -361,6 +366,7 @@ function show(pos) {
   api.get(`/api/asset/${id}`).then((d) => {
     if (!S || token !== S.token) return;
     S.detail = d;
+    if (S.scale > 1.05) sharpen(); // ingrandita prima che arrivassero i dati
     renderVersions();
     if (!d.available) missingNote(d, token);
     if (S.info) renderInfo();
@@ -462,6 +468,7 @@ function renderVersions() {
 function switchVersion(id, kind) {
   const d = S.detail;
   if (!d) return;
+  endFaceDraw();
   S.override = id === d.id ? null : id;
   S.full = false; S.token++;
   S.scale = 1; S.tx = S.ty = 0;
@@ -527,6 +534,7 @@ function swapFull(full, token) {
   full.classList.remove("loading");
   full.classList.add("swapped");
   full.style.cssText = img.style.cssText;
+  full._size = img._size;
   full.alt = "";
   full.draggable = false;
   img.replaceWith(full);
@@ -541,6 +549,7 @@ function onWheel(e) {
   }
   if (!$(".v-img", root)) return;
   e.preventDefault();
+  if (S.draw) return; // mentre si disegna un riquadro la foto resta ferma
   if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY) * 2 && S.scale === 1) return;
   zoomTo(S.scale * Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0022)), e);
 }
@@ -577,10 +586,38 @@ function applyZoom(free = false) {
     if (S.scale <= 1) { S.scale = 1; S.tx = S.ty = 0; }
     else { const { mx, my } = bounds(); S.tx = Math.min(mx, Math.max(-mx, S.tx)); S.ty = Math.min(my, Math.max(-my, S.ty)); }
   }
-  img.style.transform = `translate(${S.tx}px, ${S.ty}px) scale(${S.scale})`;
+  place(img);
   img.classList.toggle("zoomed", S.scale > 1.001);
   root.classList.toggle("zoomed", S.scale > 1.001);
-  if (S.scale > 1.6) loadFull();
+  sharpen();
+}
+
+// Lo zoom ha due parti: durante il gesto la foto si ingrandisce con una trasformazione (fluida, ma WebKit ingrandisce
+// quello che ha già disegnato: sfocato); appena si ferma prende davvero quella misura e viene ridisegnata nitida.
+// img._size = quante volte è già grande l'elemento; il resto lo mette la trasformazione.
+function place(img) {
+  img.style.transform = `translate(${S.tx}px, ${S.ty}px) scale(${S.scale / (img._size || 1)})`;
+}
+function resize(img, size) {
+  if ((img._size || 1) === size) return;
+  img._size = size;
+  const side = `${(1 - size) * 50}%`;
+  Object.assign(img.style, size === 1 ? { width: "", height: "", inset: "" } : { width: `${size * 100}%`, height: `${size * 100}%`, inset: `${side} auto auto ${side}` });
+  place(img);
+}
+
+let sharpTimer = 0;
+// a foto ferma: misura definitiva e, se è ingrandita, l'originale al posto dell'anteprima
+// (a foto intera l'anteprima basta: misurato sullo schermo, l'originale non aggiunge dettaglio visibile)
+function sharpen() {
+  clearTimeout(sharpTimer);
+  sharpTimer = setTimeout(() => {
+    const img = S && $(".v-img", root);
+    if (!img) return;
+    if (touching || glideRaf || img.classList.contains("animating")) return sharpen();
+    resize(img, Math.max(1, S.scale));
+    if (S.scale > 1.05) loadFull();
+  }, 160);
 }
 
 function animateZoom() {
@@ -658,20 +695,35 @@ function edit() {
 
 function closePano() {
   if (!S?.pano) return;
-  try { S.pano.destroy(); } catch {}
+  S.pano.destroy?.();
   S.pano = null;
   $(".v-pano", root)?.remove();
+  root.classList.remove("pano");
   $('[data-a="pano"]', root)?.classList.remove("on");
 }
 
-function togglePano() {
+// c'è qualcosa da esplorare: il file dice quanta sfera copre, oppure è un panorama davvero allungato
+function isPano(i) {
+  if (subtypeIs(i, "pano360")) return true;
+  const r = L.w[i] / L.h[i];
+  return subtypeIs(i, "pano") && (r >= 1.3 || r <= 1 / 1.3);
+}
+
+async function togglePano() {
   if (S.pano) return closePano();
-  const el = h("div", { class: "v-pano" });
+  const i = cur(), id = S.override ?? L.id[i], el = h("div", { class: "v-pano" });
+  const mine = (S.pano = {}); // già "aperta" mentre arrivano i dati: un secondo clic la chiude
   $(".v-media", root).append(el);
   $('[data-a="pano"]', root).classList.add("on");
-  // serve l'originale: contiene i dati che dicono quanta parte della sfera copre la foto
-  S.pano = window.pannellum.viewer(el, { type: "equirectangular", panorama: `/api/original/${L.id[cur()]}`, autoLoad: true, showControls: false, hfov: 95 });
-  S.pano.on("error", () => { closePano(); toast("Vista a 360° non disponibile (serve l'hard disk collegato)"); });
+  root.classList.add("pano");
+  let gpano = null;
+  if (subtypeIs(i, "pano360")) { try { gpano = await api.get(`/api/pano/${id}`); } catch { gpano = undefined; } }
+  if (S?.pano !== mine) return;
+  S.pano = openPano(el, {
+    sources: [`/api/preview/${id}`, `/api/original/${id}`], // prima l'anteprima, subito; poi la piena risoluzione
+    geo: geometry(L.w[i], L.h[i], gpano),
+    onError: () => { closePano(); toast("Vista panoramica non disponibile"); },
+  });
 }
 
 function startSlideshow() {
@@ -680,6 +732,8 @@ function startSlideshow() {
   root.classList.add("slideshow");
   S.slide = setInterval(() => { if (!$("video", root) || $("video", root).ended) step(1); }, 4000);
 }
+// Esc esce dallo schermo intero senza passare da qui: anche la presentazione finisce, non continua in finestra
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) stopSlideshow(); });
 function stopSlideshow() {
   if (!S?.slide) return;
   clearInterval(S.slide); S.slide = null;
@@ -716,10 +770,12 @@ function renderInfo() {
       : `<button class="i-addr-ask" data-askaddr title="Invia a OpenStreetMap solo le coordinate di questa foto">${icon("search", 14)} Mostra indirizzo</button>`;
     html += `<div class="i-map" id="i-map"></div>`;
   }
-  if (d.faces.length) {
+  const canAddFace = d.kind !== "video";
+  if (d.faces.length || canAddFace) {
     html += `<h3>Persone</h3><div class="i-faces">` + d.faces.map((f) =>
       `<div class="face-chip-wrap"><button class="face-chip" data-face="${f.id}" data-person="${f.person_id || ""}" data-named="${f.name ? 1 : ""}" title="${f.name ? "Apri " + esc(f.name) : "Dai un nome"}"><img src="/api/face/${f.id}" alt=""><span>${f.name ? esc(f.name) : f.person_id ? "Senza nome" : "Chi è?"}</span></button>` +
-      `<button class="face-x" data-unface="${f.id}" title="Non è una persona di questa foto" aria-label="Togli">${icon("x", 12)}</button></div>`).join("") + `</div>`;
+      `<button class="face-x" data-unface="${f.id}" title="Non è una persona di questa foto" aria-label="Togli">${icon("x", 12)}</button></div>`).join("") +
+      (canAddFace ? `<button class="face-chip face-add" data-addface title="Disegna un riquadro sulla foto attorno alla persona che manca"><span class="face-add-ic">${icon("plus", 24)}</span><span>Aggiungi</span></button>` : "") + `</div>`;
   }
   if (d.stack.length > 1) {
     const on = S.override ?? d.id;
@@ -743,6 +799,7 @@ function renderInfo() {
       return;
     }
     if (e.target.closest("[data-copytext]")) { navigator.clipboard?.writeText(d.text).then(() => toast("Testo copiato"), () => toast("Copia non riuscita")); return; }
+    if (e.target.closest("[data-addface]")) { startFaceDraw(); return; }
     const un = e.target.closest("[data-unface]");
     if (un) { removeFace(+un.dataset.unface); return; }
     const face = e.target.closest("[data-face]");
@@ -821,6 +878,123 @@ async function removeFace(faceId) {
     S.detail = await api.get(`/api/asset/${S.detail.id}`);
     renderInfo();
   } catch (e) { toast(e.message); }
+}
+
+// ---------------------------------------------------------------- aggiungere a mano una persona
+// Si disegna un riquadro sulla foto attorno alla persona che il riconoscimento non ha trovato (di profilo,
+// di spalle, in ombra, troppo piccola), poi si sceglie chi è. I volti già presenti restano visibili come guida.
+function startFaceDraw() {
+  const d = S?.detail;
+  if (!d || d.kind === "video") return;
+  if (S.override != null) switchVersion(d.id, d.kind); // i volti stanno sulla versione principale dello scatto
+  stopSlideshow();
+  closePano();
+  endFaceDraw();
+  const img = $(".v-img", root);
+  if (!img) return;
+  S.scale = 1; S.tx = S.ty = 0; applyZoom(); // si disegna sulla foto intera
+  const frame = h("div", { class: "v-draw-frame" });
+  for (const f of d.faces) {
+    frame.append(h("div", { class: "v-draw-face", style: box(f) }, h("span", {}, f.name || (f.person_id ? "Senza nome" : "Chi è?"))));
+  }
+  const rect = h("div", { class: "v-draw-rect", hidden: true });
+  frame.append(rect);
+  const layer = h("div", { class: "v-draw" }, frame,
+    h("div", { class: "v-draw-hint" },
+      h("span", {}, "Trascina un riquadro attorno alla persona da aggiungere"),
+      h("button", { class: "btn", onclick: (e) => { e.stopPropagation(); endFaceDraw(); } }, "Annulla")));
+  $(".v-stage", root).append(layer);
+  root.classList.add("drawing");
+  S.draw = { layer, frame, rect, img };
+  layoutFaceDraw();
+  if (!img.naturalWidth) img.addEventListener("load", layoutFaceDraw, { once: true });
+
+  let start = null;
+  const pt = (e) => {
+    const r = frame.getBoundingClientRect();
+    return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)), r };
+  };
+  const sel = (a, b) => ({ x1: Math.min(a.x, b.x), y1: Math.min(a.y, b.y), x2: Math.max(a.x, b.x), y2: Math.max(a.y, b.y) });
+  layer.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.target.closest(".v-draw-hint") || !img.naturalWidth) return;
+    e.preventDefault(); e.stopPropagation();
+    start = pt(e);
+    Object.assign(rect.style, box({ x1: start.x, y1: start.y, x2: start.x, y2: start.y }));
+    rect.hidden = false;
+    try { layer.setPointerCapture(e.pointerId); } catch {}
+  });
+  layer.addEventListener("pointermove", (e) => {
+    if (!start) return;
+    e.stopPropagation();
+    Object.assign(rect.style, box(sel(start, pt(e))));
+  });
+  const end = (e) => {
+    if (!start) return;
+    e.stopPropagation();
+    const p = pt(e), b = sel(start, p);
+    start = null;
+    // un clic o un riquadro minuscolo (meno di 12 punti sullo schermo) non conta
+    if ((b.x2 - b.x1) * p.r.width < 12 || (b.y2 - b.y1) * p.r.height < 12) { rect.hidden = true; return; }
+    addFaceDialog(b);
+  };
+  layer.addEventListener("pointerup", end);
+  layer.addEventListener("pointercancel", () => { start = null; rect.hidden = true; });
+}
+
+// posizione di un riquadro normalizzato (0..1) dentro la cornice della foto
+function box(f) {
+  return { left: `${f.x1 * 100}%`, top: `${f.y1 * 100}%`, width: `${(f.x2 - f.x1) * 100}%`, height: `${(f.y2 - f.y1) * 100}%` };
+}
+
+// la cornice coincide con la parte di schermo occupata davvero dalla foto
+function layoutFaceDraw() {
+  const dr = S?.draw;
+  if (!dr || !dr.img.naturalWidth) return;
+  const r = shownRect(dr.img), st = $(".v-stage", root).getBoundingClientRect();
+  Object.assign(dr.frame.style, { left: `${r.left - st.left}px`, top: `${r.top - st.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+}
+addEventListener("resize", () => { if (S?.draw) layoutFaceDraw(); });
+
+function endFaceDraw() {
+  if (!S?.draw) return;
+  S.draw.layer.remove();
+  S.draw = null;
+  root.classList.remove("drawing");
+}
+
+// anteprima del riquadro disegnato, ritagliata dalla foto mostrata (quadrata e con un po' di margine, come i volti)
+function cropPreview(img, b) {
+  const nw = img.naturalWidth, nh = img.naturalHeight;
+  const cx = ((b.x1 + b.x2) / 2) * nw, cy = ((b.y1 + b.y2) / 2) * nh;
+  const side = Math.max((b.x2 - b.x1) * nw, (b.y2 - b.y1) * nh) * 1.3;
+  const c = h("canvas", { width: 240, height: 240 });
+  try {
+    c.getContext("2d").drawImage(img, cx - side / 2, cy - side / 2, side, side, 0, 0, 240, 240);
+    return c.toDataURL("image/jpeg", 0.85);
+  } catch { return null; }
+}
+
+async function addFaceDialog(b) {
+  const dr = S.draw, d = S.detail;
+  const { people } = await api.get("/api/people?hidden=1");
+  const named = people.filter((p) => p.name);
+  const src = cropPreview(dr.img, b);
+  const input = h("input", { class: "input", type: "text", list: "people-names-add", placeholder: "Nome della persona" });
+  const body = h("div", {},
+    src ? h("div", { class: "face-big" }, h("img", { src, alt: "" })) : null,
+    input, h("datalist", { id: "people-names-add" }, named.map((p) => h("option", { value: p.name }))));
+  const res = await dialog({ title: "Chi è?", body, actions: [{ label: "Annulla", value: null }, { label: "Aggiungi", value: () => input.value.trim(), primary: true }] });
+  if (!S || S.draw !== dr || S.detail !== d) return; // nel frattempo la foto è cambiata
+  if (!res) { dr.rect.hidden = true; return; } // annullato: si può disegnare di nuovo
+  try {
+    const match = named.find((p) => p.name.toLowerCase() === res.toLowerCase());
+    const out = await api.post(`/api/asset/${d.id}/faces`, { ...b, ...(match ? { person_id: match.id } : { new_name: res }) });
+    if (!S || S.detail !== d) return;
+    endFaceDraw();
+    S.detail = await api.get(`/api/asset/${d.id}`);
+    renderInfo();
+    toast(out.detected ? `Persona aggiunta: ${res}` : `Persona aggiunta: ${res} (volto non riconoscibile, vale solo per questa foto)`, 4000);
+  } catch (e) { toast(e.message, 5000); dr.rect.hidden = true; }
 }
 
 async function nameDialog(faceId, personId) {
