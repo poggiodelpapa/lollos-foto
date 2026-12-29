@@ -103,8 +103,9 @@ e il server si ferma da solo: in sottofondo non resta nulla.
 **Due lingue, fino in fondo.** Non solo i pulsanti: cambiano anche le date nelle ricerche (*estate scorsa*, *last summer*), le categorie e
 i nomi dei luoghi. *Roma* e *Rome* trovano le stesse foto in entrambe, e un test fallisce se a una frase manca la traduzione.
 
-**Va in rete poco, ed è tutto elencato.** I riquadri della mappa, i nomi dei luoghi e il primo download dei modelli. Nella guida c'è una
-tabella con [cosa esce dal Mac, quando e verso chi](docs/GUIDA.md#cosa-esce-dal-mac).
+**Prima la privacy: nessuna foto esce dal tuo Mac, a meno che non la condivida tu.** Volti, testo e ricerca si elaborano in locale. A
+OpenStreetMap arrivano solo i nomi delle tue città, i luoghi che cerchi e la zona di mappa sullo schermo; la posizione GPS di una foto parte
+solo quando premi *Mostra indirizzo*. Nella guida c'è [tutto ciò che esce dal Mac, quando e verso chi](docs/GUIDA.md#cosa-esce-dal-mac).
 
 ## Provala
 
